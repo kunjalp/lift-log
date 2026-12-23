@@ -9,7 +9,7 @@ import { isApp, tapFeedback, shareFile } from './native.js';
 
 const $ = selector => document.querySelector(selector);
 const view = $('#view');
-const state = { custom: [], routine: [], goal: null, setup: null, page: null, editing: null, tab: 'train', view: 'lifts', lift: null, inWorkout: false, asking: null, sessions: [], photos: [], overrides: {}, draft: null, pose: 'Back', compare: [], popped: null, textSize: 'default' };
+const state = { custom: [], routine: [], goal: null, setup: null, page: null, editing: null, tab: 'train', view: 'lifts', lift: null, inWorkout: false, asking: null, sessions: [], photos: [], overrides: {}, focus: {}, draft: null, pose: 'Back', compare: [], popped: null, textSize: 'default' };
 try { if (ui.TEXT_SIZES[localStorage.getItem('text-size')]) state.textSize = localStorage.getItem('text-size'); } catch { /* storage blocked: default size */ }
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -131,7 +131,7 @@ async function endWorkout() {
 
 async function exportBackup() {
   const data = { app: 'lift-log', // the first name; kept so older backups still open
-    kv: { custom: state.custom, routine: state.routine, goal: state.goal, overrides: state.overrides, draft: state.draft }, sessions: state.sessions, photos: state.photos };
+    kv: { custom: state.custom, routine: state.routine, goal: state.goal, overrides: state.overrides, focus: state.focus, draft: state.draft }, sessions: state.sessions, photos: state.photos };
   const name = `rung-backup-${ui.today()}.json`;
   if (isApp) return shareFile(name, JSON.stringify(data)).catch(() => fail('The backup could not be saved'));
   const file = new File([JSON.stringify(data)], name, { type: 'application/json' });
@@ -254,6 +254,16 @@ const actions = {
     hideToast();
     await db.setKV('goal', id);
     if (!state.setup) openSheet(ui.sheets.goal(state));
+    render();
+  },
+  focus: () => openSheet(ui.sheets.focus(state)),
+  'focus-group': ({ group }) => openSheet(ui.sheets.focusGroup(state, group)),
+  async 'set-focus'({ group, id }) {
+    const { [group]: _, ...rest } = state.focus;
+    state.focus = id ? { ...rest, [group]: id } : rest;
+    tapFeedback();
+    await db.setKV('focus', state.focus);
+    openSheet(ui.sheets.focus(state));
     render();
   },
   async 'use-starter'() { useStarter(); await saveSetup(); render(); },
@@ -481,8 +491,8 @@ function onlyInBrowser() {
 async function load() {
   [state.sessions, state.photos, state.overrides, state.draft] = await Promise.all([
     db.getAll('sessions'), db.getAll('photos'), db.getKV('overrides'), db.getKV('draft')]);
-  const [routine, goal, custom] = await Promise.all([db.getKV('routine'), db.getKV('goal'), db.getKV('custom')]);
-  Object.assign(state, { routine, goal });
+  const [routine, goal, custom, focus] = await Promise.all(['routine', 'goal', 'custom', 'focus'].map(db.getKV));
+  Object.assign(state, { routine, goal, focus: focus || {} });
   useCustom(custom || []);
   state.overrides ||= {};
   state.draft ||= null;

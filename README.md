@@ -7,11 +7,12 @@ Each set is compared with the same set last time.
 - Hit the top of the rep range with at least 1 rep left: add one weight jump, restart at the bottom of the range.
 - In range with reps left: add one rep. With 0 left: repeat.
 - Below range with 0 left: drop one jump.
+- Three or more reps outside the range, as after changing goal or focus: estimate a weight that fits, two reps spare, rounded down.
 - Warm-up sets repeat unchanged.
 - 14+ days since that exercise: about 10% lighter. 42+ days: about 20% lighter.
 
 ## For other people
-Each person picks a goal (sets reps and rest) and builds workouts from the exercise list. No height or weight is asked for, because nothing would use it. People can add their own exercises from the picker. Everything stays on their phone.
+Each person picks a goal (sets reps and rest), can give single muscle groups their own focus (Grow, Get strong, Maintain), and builds workouts from the exercise list. No height or weight is asked for, because nothing would use it. People can add their own exercises from the picker. Everything stays on their phone.
 When releasing, bump `VERSION` in `screens.js` and `CACHE` in `sw.js` together; a test checks they match.
 
 ## Deploy

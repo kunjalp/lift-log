@@ -1,8 +1,8 @@
 // Markup only. Everything here returns a string and changes nothing.
 import { planExercise, nextWorkout, goalLine, progressOf } from './logic.js';
-import { GROUP_NAMES, KINDS, GOALS, allExercises, offered, exerciseConfig } from './catalog.js';
+import { GROUP_NAMES, KINDS, GOALS, FOCUS, allExercises, offered, exerciseConfig } from './catalog.js';
 
-export const VERSION = 11; // shown in Settings; bump together with CACHE in sw.js
+export const VERSION = 12; // shown in Settings; bump together with CACHE in sw.js
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const localDay = date => date.toLocaleDateString('en-CA');
@@ -14,7 +14,7 @@ export const nice = d => shown(d, thisYear(d) ? { weekday: 'short' } : { year: '
 export const short = d => shown(d, thisYear(d) ? {} : { year: 'numeric' });
 export const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 export const workoutById = (state, id) => state.routine.find(w => w.id === id);
-export const config = (state, id) => exerciseConfig(id, state.goal, state.overrides[id]);
+export const config = (state, id) => exerciseConfig(id, state.goal, state.overrides[id], state.focus);
 // Sessions and drafts carry the name, so history survives a deleted workout.
 const nameOf = (state, item) => esc(workoutById(state, item.workoutId)?.name || item.name || 'Workout');
 const lifted = x => (Number(x.weight) ? `${esc(x.weight)} × ${esc(x.reps)}` : `${esc(x.reps)} reps`);
@@ -192,6 +192,7 @@ export const TEXT_SIZES = { small: ['Small', '87.5%'], default: ['Default', ''],
 
 export function settings(state) {
   return `<div class="rows">${row('data-act="goal"', 'Goal', GOALS[state.goal].name)}
+      ${row('data-act="focus"', 'Focus by muscle', Object.keys(state.focus).length ? `${Object.keys(state.focus).length} set` : 'Off')}
       ${row('data-act="edit-routine"', 'My workouts', plural(state.routine.length, 'workout'))}
       ${row('data-act="text-size"', 'Text size', TEXT_SIZES[state.textSize][0])}</div>
     ${section('Backup')}<div class="rows">${row('data-act="export"', 'Save a backup', 'Includes photos')}
@@ -257,6 +258,11 @@ export const sheets = {
       ${radios('Exercise', options.map(id => [`data-act="swap" data-i="${i}" data-id="${id}"`, config(state, id).name, id === exerciseId]))}<div class="pinned">${DONE}</div>`;
   },
   goal: state => `<h2>Goal</h2><p class="small muted">Changes reps and rest from your next workout. Lifts you have edited yourself stay as they are.</p>${goalRadios(state)}${DONE}`,
+  focus: state => `<h2>Focus by muscle</h2><p class="small muted">Train some muscles differently from your goal. Starts with your next workout. Lifts you have edited yourself keep your numbers.</p>
+    <div class="rows">${GROUP_NAMES.map(g => row(`data-act="focus-group" data-group="${g}"`, g, FOCUS[state.focus[g]]?.name || 'Same as goal')).join('')}</div>${DONE}`,
+  focusGroup: (state, g) => `<h2>${g}</h2>${g === 'Legs' ? '<p class="small muted">Squats, lunges and deadlifts train glutes too, so they also follow Grow or Get strong on Glutes.</p>' : ''}
+    ${radios(`Focus for ${g}`, [['', { name: 'Same as goal', note: GOALS[state.goal].name }], ...Object.entries(FOCUS)].map(([id, f]) => [`data-act="set-focus" data-group="${g}" data-id="${id}"`, `<b>${f.name}</b><span class="xs muted">${f.note}</span>`, id === (state.focus[g] || '')]))}
+    <button class="quiet center" data-act="focus">Back to all muscles</button>`,
   pick: (state, w) => `<div class="picker"><h2>Add exercises</h2><input id="search" class="name" type="search" placeholder="Search" aria-label="Search exercises" autocomplete="off">
     <button class="row own" id="add-own" data-act="new-exercise"><span>${ADD_OWN}</span><span>${CHEVRON}</span></button>
     ${GROUP_NAMES.map(g => `<section data-group="${g.toLowerCase()}"><div class="section"><h2>${g}</h2></div><div class="rows">${offered().filter(e => e.group === g).map(e =>

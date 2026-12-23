@@ -32,6 +32,12 @@ export function suggestSet(prev, cfg, gapDays = 0) {
     const max = weight * (1 + (reps + left) / 30);
     return out(Math.floor(max / (1 + (cfg.lo + 2) / 30) / cfg.step) * cfg.step, cfg.lo, 'down');
   }
+  // Far above it, as after switching to strength: the same estimate, aimed at the top of the range.
+  if (weight > 0 && reps - cfg.hi >= 3) {
+    const max = weight * (1 + (reps + left) / 30);
+    const fits = Math.floor(max / (1 + (cfg.hi + 2) / 30) / cfg.step) * cfg.step;
+    return fits > weight ? out(fits, cfg.hi, 'up') : out(weight, cfg.hi, 'hold');
+  }
   if (reps >= cfg.hi && left >= 1) return out(weight + cfg.step, cfg.lo, 'up');
   if (reps < cfg.lo && left === 0) return out(weight - cfg.step, cfg.lo, 'down');
   if (reps < cfg.lo) return out(weight, cfg.lo, 'rep');

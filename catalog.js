@@ -39,8 +39,8 @@ const LIST = {
     ['seated-calf', 'Seated Calf Raise', small],
   ],
   Back: [
-    ['lat-pulldown', 'Lat Pull-Down', small],
-    ['cable-row', 'Seated Cable Row', small],
+    ['lat-pulldown', 'Lat Pull-Down', small, { size: 'big' }], // several muscles, so strength means heavy
+    ['cable-row', 'Seated Cable Row', small, { size: 'big' }],
     ['barbell-row', 'Barbell Row', big],
     ['dumbbell-row', 'Dumbbell Row (per arm)', big],
     ['chest-supported-row', 'Chest-supported Row', big],
@@ -63,7 +63,7 @@ const LIST = {
     ['pec-deck', 'Pec Deck', small],
   ],
   Shoulders: [
-    ['shoulder-press', 'Shoulder Press', small],
+    ['shoulder-press', 'Shoulder Press', small, { size: 'big' }],
     ['overhead-press', 'Barbell Overhead Press', big],
     ['arnold-press', 'Arnold Press', big],
     ['lateral-raise', 'Lateral Raise', light],
@@ -123,9 +123,30 @@ export const GOALS = {
   general: { name: 'General fitness', note: '10–15 reps, up to 90 sec rest', big: { lo: 10, hi: 15, rest: 90 }, small: { lo: 10, hi: 15, rest: 60 } },
 };
 
-export function exerciseConfig(id, goal, own) {
+// Optional, per muscle group. A group without one follows the goal.
+export const FOCUS = {
+  grow: { name: 'Grow', note: GOALS.muscle.note, goal: 'muscle' },
+  strong: { name: 'Get strong', note: GOALS.strength.note, goal: 'strength' },
+  maintain: { name: 'Maintain', note: '2 sets each, reps from your goal', sets: 2 },
+};
+const RANK = ['maintain', 'strong', 'grow'];
+
+// Squats, lunges and deadlifts sit under Legs but train glutes too. A glute focus
+// can raise them, and never cuts them.
+function focusOf({ group, size }, focus) {
+  const own = focus[group], glutes = focus.Glutes;
+  const raised = group === 'Legs' && size === 'big' && RANK.indexOf(glutes) > Math.max(0, RANK.indexOf(own));
+  return FOCUS[raised ? glutes : own];
+}
+
+export function exerciseConfig(id, goal, own, focus = {}) {
   const base = byId.get(id) || { id, name: 'Unknown exercise', ...small };
-  return { ...base, ...GOALS[goal]?.[base.size], ...own };
+  const f = focusOf(base, focus);
+  const preset = { ...base, ...GOALS[f?.goal || goal]?.[base.size], ...(f?.sets && { sets: Math.min(f.sets, base.sets) }) };
+  const c = { ...preset, ...own };
+  // Someone who edited one end of the range keeps it; the other end moves to fit.
+  if (c.lo > c.hi) own.lo ? c.hi = c.lo + preset.hi - preset.lo : c.lo = Math.max(1, c.hi - preset.hi + preset.lo);
+  return c;
 }
 
 // The routine this app was first built around.

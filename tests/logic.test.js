@@ -60,6 +60,31 @@ test('goal sets reps and rest, own edits win', () => {
   assert.deepEqual([squat.lo, squat.hi, squat.rest], [4, 6, 180]);
   assert.equal(exerciseConfig('back-squat', 'strength', { hi: 5 }).hi, 5);
 });
+test('focus changes one muscle group and leaves the rest', () => {
+  const focus = { Glutes: 'grow', Back: 'strong', Arms: 'strong', Legs: 'maintain', Shoulders: 'maintain' };
+  const nums = (id, own) => { const c = exerciseConfig(id, 'muscle', own, focus); return [c.sets, c.lo, c.hi, c.rest]; };
+  assert.deepEqual(nums('hip-thrust', STARTER.overrides['hip-thrust']), [4, 8, 10, 120]);
+  for (const id of ['rdl', 'step-up', 'split-squat']) assert.deepEqual(nums(id), [3, 8, 10, 120], id); // glute lifts are not cut
+  assert.deepEqual(nums('leg-extension'), [2, 12, 15, 90]);
+  assert.deepEqual(nums('cable-row'), [3, 4, 6, 180]);
+  assert.deepEqual(nums('bicep-curl'), [3, 8, 12, 90]);
+  assert.deepEqual(nums('shoulder-press'), [2, 12, 15, 90]);
+  assert.deepEqual(nums('cable-fly'), [3, 12, 15, 90]);
+  assert.equal(exerciseConfig('rdl', 'muscle', undefined, { Glutes: 'maintain' }).sets, 3);
+  assert.equal(exerciseConfig('rdl', 'strength', undefined, { Glutes: 'grow', Legs: 'strong' }).lo, 8);
+});
+test('editing one end of the rep range survives a focus change', () => {
+  const at = own => { const c = exerciseConfig('cable-row', 'muscle', own, { Back: 'strong' }); return [c.lo, c.hi]; };
+  assert.deepEqual(at({ lo: 10 }), [10, 12]);
+  assert.deepEqual(at({ hi: 3 }), [1, 3]);
+});
+test('switching to a low-rep focus raises the weight to match', () => {
+  const row = exerciseConfig('cable-row', 'strength');
+  const pick = (...a) => { const s = suggestSet(set(...a), row); return [s.weight, s.reps, s.kind]; };
+  assert.deepEqual(pick(70, 13, 1), [80, 6, 'up']);
+  assert.deepEqual(pick(70, 13, 0), [75, 6, 'up']);
+  assert.deepEqual(pick(10, 9, 0), [10, 6, 'hold']);
+});
 test('exercise list is sound', () => {
   assert.equal(new Set(EXERCISES.map(e => e.id)).size, EXERCISES.length);
   const ids = EXERCISES.map(e => e.id);
