@@ -16,3 +16,6 @@ On iPhone: open the site in Safari, Share, Add to Home Screen. Do this **before*
 
 ## Test
 `npm test`
+
+## Layout
+`logic.js` holds the rules, `screens.js` the markup, `app.js` the actions, `db.js` the storage.

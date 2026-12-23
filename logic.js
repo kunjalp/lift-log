@@ -1,5 +1,5 @@
 // Pure workout rules: no DOM, no storage.
-const ex = (id, name, sets, lo, hi, step, extra = {}) => ({ id, name, sets, lo, hi, step, ...extra });
+const ex = (id, name, sets, lo, hi, step, extra = {}) => ({ id, name, sets, lo, hi, step, rest: 120, ...extra });
 
 export const WORKOUTS = [
   { id: 'glute1', name: 'Glute 1', exercises: [
@@ -10,22 +10,22 @@ export const WORKOUTS = [
   { id: 'glute2', name: 'Glute 2', exercises: [
     ex('split-squat', 'Bulgarian Split Squat (per leg)', 3, 8, 10, 5, { swaps: ['leg-press', 'goblet-squat'] }),
     ex('sumo-squat', 'Sumo Squat', 3, 8, 12, 5, { swaps: ['leg-press', 'goblet-squat'] }),
-    ex('abduction', 'Hip Abduction Machine', 3, 12, 15, 5),
-    ex('kickback', 'Cable Glute Kickback (per leg)', 3, 10, 12, 5),
+    ex('abduction', 'Hip Abduction Machine', 3, 12, 15, 5, { rest: 90 }),
+    ex('kickback', 'Cable Glute Kickback (per leg)', 3, 10, 12, 5, { rest: 90 }),
   ] },
   { id: 'upper', name: 'Upper Body', exercises: [
-    ex('lat-pulldown', 'Lat Pull-Down', 3, 12, 15, 5),
-    ex('cable-row', 'Seated Cable Row', 3, 12, 15, 5),
-    ex('shoulder-press', 'Shoulder Press', 3, 12, 15, 5, { swaps: ['lateral-raise'] }),
-    ex('tricep-kickback', 'Tricep Kickback', 3, 12, 15, 2.5),
-    ex('bicep-curl', 'Bicep Curl', 3, 12, 15, 2.5),
+    ex('lat-pulldown', 'Lat Pull-Down', 3, 12, 15, 5, { rest: 90 }),
+    ex('cable-row', 'Seated Cable Row', 3, 12, 15, 5, { rest: 90 }),
+    ex('shoulder-press', 'Shoulder Press', 3, 12, 15, 5, { rest: 90, swaps: ['lateral-raise'] }),
+    ex('tricep-kickback', 'Tricep Kickback', 3, 12, 15, 2.5, { rest: 90 }),
+    ex('bicep-curl', 'Bicep Curl', 3, 12, 15, 2.5, { rest: 90 }),
   ] },
 ];
 
 export const SWAPS = [
   ex('leg-press', 'Leg Press', 3, 8, 12, 10),
   ex('goblet-squat', 'Goblet Squat', 3, 8, 12, 5),
-  ex('lateral-raise', 'Lateral Raise', 3, 12, 15, 2.5),
+  ex('lateral-raise', 'Lateral Raise', 3, 12, 15, 2.5, { rest: 90 }),
 ];
 
 export const ALL_EXERCISES = [...WORKOUTS.flatMap(w => w.exercises), ...SWAPS];
@@ -44,21 +44,37 @@ export function entriesFor(sessions, exerciseId) {
 }
 
 // One set, judged only against the same set last time.
+// kind: new | break | warmup | up | rep | hold | down
 export function suggestSet(prev, cfg, gapDays = 0) {
-  if (!prev) return { weight: '', reps: cfg.lo, warmup: false, why: 'First time: enter your weight' };
+  if (!prev) return { weight: '', reps: cfg.lo, warmup: false, kind: 'new' };
   const { weight, reps, left, warmup } = prev;
-  const out = (w, r, why) => ({ weight: Math.max(0, w), reps: r, warmup, why });
+  const out = (w, r, kind) => ({ weight: Math.max(0, w), reps: r, warmup, kind });
   if (gapDays >= 14) {
     const factor = gapDays >= 42 ? 0.8 : 0.9;
-    return out(roundTo(weight * factor, cfg.step), warmup ? reps : cfg.lo, `${gapDays} days off: ease back in`);
+    return out(roundTo(weight * factor, cfg.step), warmup ? reps : cfg.lo, 'break');
   }
-  if (warmup) return out(weight, reps, 'Warm-up: same as last time');
-  if (left === null || left === undefined) return out(weight, reps, 'Reps left not logged: repeat');
-  if (reps >= cfg.hi && left >= 1) return out(weight + cfg.step, cfg.lo, `Hit ${reps} with ${left} left: add weight`);
-  if (reps < cfg.lo && left === 0) return out(weight - cfg.step, cfg.lo, 'Missed the range: go lighter');
-  if (reps < cfg.lo) return out(weight, cfg.lo, 'You had reps left: reach the range');
-  if (left === 0) return out(weight, Math.min(reps, cfg.hi), 'At your limit: repeat');
-  return out(weight, Math.min(reps + 1, cfg.hi), 'Add one rep');
+  if (warmup) return out(weight, reps, 'warmup');
+  if (left === null || left === undefined) return out(weight, reps, 'hold');
+  if (reps >= cfg.hi && left >= 1) return out(weight + cfg.step, cfg.lo, 'up');
+  if (reps < cfg.lo && left === 0) return out(weight - cfg.step, cfg.lo, 'down');
+  if (reps < cfg.lo) return out(weight, cfg.lo, 'rep');
+  if (left === 0) return out(weight, Math.min(reps, cfg.hi), 'hold');
+  return out(weight, Math.min(reps + 1, cfg.hi), 'rep');
+}
+
+// The whole exercise's plan in one plain line.
+export function goalLine(sets) {
+  // Same numbering as the table: warm-ups are W, working sets count from 1.
+  const working = sets.filter(s => !s.warmup);
+  const which = kind => working.flatMap((s, i) => (s.kind === kind ? [i + 1] : []));
+  const list = nums => (nums.length === 1 ? `set ${nums[0]}` : `sets ${nums.slice(0, -1).join(', ')} and ${nums.at(-1)}`);
+  if (which('new').length) return 'First time here. Enter the weights you use.';
+  if (which('break').length) return 'Lighter today because you have had time off.';
+  const parts = [];
+  if (which('up').length) parts.push(`More weight on ${list(which('up'))}.`);
+  if (which('rep').length) parts.push(`More reps on ${list(which('rep'))}.`);
+  if (which('down').length) parts.push(`Less weight on ${list(which('down'))}.`);
+  return parts.join(' ') || 'Match last time.';
 }
 
 export function planExercise(cfg, sessions, today) {

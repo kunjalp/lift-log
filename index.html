@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lift Log">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#f3f1f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151119" media="(prefers-color-scheme: dark)">
 <title>Lift Log</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -13,12 +14,14 @@
 </head>
 <body>
 <main id="view"></main>
-<nav>
-  <button data-tab="train">Train</button>
-  <button data-tab="history">History</button>
-  <button data-tab="photos">Progress</button>
-  <button data-tab="settings">Settings</button>
+<div id="dock"></div>
+<nav aria-label="Main">
+  <button data-tab="train"><svg viewBox="0 0 24 24"><path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/></svg>Workout</button>
+  <button data-tab="history"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>History</button>
+  <button data-tab="photos"><svg viewBox="0 0 24 24"><path d="M4 5h7v14H4zM13 5h7v14h-7z"/></svg>Photos</button>
+  <button data-tab="settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</button>
 </nav>
+<dialog id="sheet"></dialog>
 <div id="toast" role="status"></div>
 <script type="module" src="app.js"></script>
 </body>

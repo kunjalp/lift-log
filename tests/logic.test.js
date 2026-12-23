@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { suggestSet, planExercise, nextWorkout, WORKOUTS } from '../logic.js';
+import { goalLine, suggestSet, planExercise, nextWorkout, WORKOUTS } from '../logic.js';
 
 const hip = WORKOUTS[0].exercises[0];
 const set = (weight, reps, left, warmup = false) => ({ weight, reps, left, warmup });
@@ -39,4 +39,8 @@ test('a skipped set does not shift the others', () => {
   ];
   const plan = planExercise(hip, sessions, '2026-12-08');
   assert.deepEqual([plan[0].weight, plan[0].warmup, plan[3].weight], [75, true, 185]);
+});
+test('one goal line covers the exercise', () => {
+  assert.equal(goalLine([{ kind: 'warmup', warmup: true }, { kind: 'up' }, { kind: 'up' }, { kind: 'rep' }]), 'More weight on sets 1 and 2. More reps on set 3.');
+  assert.equal(goalLine([{ kind: 'warmup', warmup: true }, { kind: 'hold' }]), 'Match last time.');
 });
