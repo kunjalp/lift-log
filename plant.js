@@ -21,10 +21,9 @@ function vine(length) {
 }
 
 const FACE = happy => `<g class="face ${happy ? 'happy' : ''}">
-  <ellipse class="cheek" cx="70" cy="313" rx="6.5" ry="4"/><ellipse class="cheek" cx="130" cy="313" rx="6.5" ry="4"/>
-  ${happy ? '<path class="ink" d="M74 304Q82 293 90 304M110 304Q118 293 126 304"/><path class="mouth" d="M91 309Q100 311 109 309Q107 321 100 321Q93 321 91 309Z"/>'
-    : `<g class="eyes">${[82, 118].map(x => `<g class="eye"><ellipse class="ball" cx="${x}" cy="302" rx="8" ry="9"/><circle class="shine" cx="${x + 2.8}" cy="298" r="3"/><circle class="shine" cx="${x - 3}" cy="305.5" r="1.5"/></g>`).join('')}</g>
-  <path class="ink" d="M94.5 311Q97.5 315 100 311.5Q102.5 315 105.5 311"/>`}</g>`;
+  ${happy ? '<path class="ink" d="M79 304Q84 298 89 304M111 304Q116 298 121 304M90 312Q100 321 110 312"/>'
+    : `<g class="eyes">${[84, 116].map(x => `<g class="eye"><ellipse class="ball" cx="${x}" cy="303" rx="4.2" ry="5"/><circle class="shine" cx="${x + 1.4}" cy="301" r="1.3"/></g>`).join('')}</g>
+  <path class="ink" d="M94 314Q100 318.5 106 314"/>`}</g>`;
 
 // n: leaves on this plant. flowers: which leaves carry one. fresh: the last leaf just grew.
 export function plant({ n = 0, flowers = [], face = true, happy = false, fresh = false, label = '' }) {
