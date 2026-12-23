@@ -1,6 +1,8 @@
 // Markup only. Everything here returns a string and changes nothing.
 import { planExercise, nextWorkout, goalLine, progressOf } from './logic.js';
-import { EXERCISES, GROUPS, GOALS, exerciseConfig } from './catalog.js';
+import { GROUP_NAMES, KINDS, GOALS, allExercises, offered, exerciseConfig } from './catalog.js';
+
+export const VERSION = 8; // shown in Settings; bump together with CACHE in sw.js
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const localDay = date => date.toLocaleDateString('en-CA');
@@ -142,7 +144,7 @@ export function history(state) {
 
 // Exercises with at least one working set, most-trained first.
 export function trackedLifts(state) {
-  return EXERCISES.map(e => ({ id: e.id, name: e.name, days: progressOf(state.sessions, config(state, e.id)).points.length }))
+  return allExercises().map(e => ({ id: e.id, name: e.name, days: progressOf(state.sessions, config(state, e.id)).points.length }))
     .filter(e => e.days).sort((a, b) => b.days - a.days);
 }
 export const shownLift = state => { const all = trackedLifts(state); return (all.find(e => e.id === state.lift) || all[0])?.id; };
@@ -193,7 +195,8 @@ export function settings(state) {
       ${row('data-act="edit-routine"', 'My workouts', plural(state.routine.length, 'workout'))}
       ${row('data-act="text-size"', 'Text size', TEXT_SIZES[state.textSize][0])}</div>
     ${section('Backup')}<div class="rows">${row('data-act="export"', 'Save a backup', 'Includes photos')}
-      ${row('data-act="ask-restore"', 'Restore a backup')}</div>`;
+      ${row('data-act="ask-restore"', 'Restore a backup')}</div>
+    <p class="xs muted version">Version ${VERSION}</p>`;
 }
 
 /* First-time setup */
@@ -230,8 +233,10 @@ export function editWorkout(state) {
     <button class="quiet center" data-act="delete-workout" data-confirm="Tap again to delete">Delete workout</button>`;
 }
 
+const ADD_OWN = 'Add your own exercise';
+export const addOwnLabel = typed => (typed ? `Add “${typed}”` : ADD_OWN);
 const DONE = '<button class="primary" data-act="close">Done</button>';
-const radios = (label, items) => `<div class="rows" role="radiogroup" aria-label="${label}">${items.map(([attrs, text, on]) => `<button class="row" role="radio" aria-checked="${on}" ${attrs}><span>${text}</span><span>${on ? TICK : ''}</span></button>`).join('')}</div>`;
+const radios = (label, items) => `<div class="rows" role="radiogroup" aria-label="${label}">${items.map(([attrs, text, on]) => `<button class="row" role="radio" aria-checked="${on}" ${attrs}><span>${text}</span><span>${TICK}</span></button>`).join('')}</div>`;
 export const sheets = {
   lift: state => `<h2>Choose a lift</h2>${radios('Lift', trackedLifts(state).map(e => [`data-act="set-lift" data-id="${e.id}"`, `<b>${e.name}</b><span class="xs muted">${plural(e.days, 'day')}</span>`, e.id === shownLift(state)]))}<div class="pinned">${DONE}</div>`,
   pose: state => `<h2>Photo angle</h2>${radios('Photo angle', ['Back', 'Side', 'Front'].map(p => [`data-act="pose" data-pose="${p}"`, p, p === state.pose]))}${DONE}`,
@@ -247,20 +252,28 @@ export const sheets = {
     const { baseId, exerciseId } = state.draft.entries[i];
     const taken = state.draft.entries.map(e => e.exerciseId).filter(id => id !== exerciseId);
     const { group } = config(state, baseId);
-    const options = [...new Set([baseId, exerciseId, ...EXERCISES.filter(e => e.group === group).map(e => e.id)])].filter(id => !taken.includes(id));
+    const options = [...new Set([baseId, exerciseId, ...offered().filter(e => e.group === group).map(e => e.id)])].filter(id => !taken.includes(id));
     return `<h2>Swap exercise</h2><p class="small muted">Machine taken? Pick what you are doing instead. Your routine stays the same.</p>
       ${radios('Exercise', options.map(id => [`data-act="swap" data-i="${i}" data-id="${id}"`, config(state, id).name, id === exerciseId]))}<div class="pinned">${DONE}</div>`;
   },
   goal: state => `<h2>Goal</h2><p class="small muted">Changes reps and rest from your next workout. Lifts you have edited yourself stay as they are.</p>${goalRadios(state)}${DONE}`,
   pick: (state, w) => `<div class="picker"><h2>Add exercises</h2><input id="search" class="name" type="search" placeholder="Search" aria-label="Search exercises" autocomplete="off">
-    ${GROUPS.map(g => `<section data-group="${g.name.toLowerCase()}"><div class="section"><h2>${g.name}</h2></div><div class="rows">${g.exercises.map(e =>
-      `<button class="row" role="checkbox" aria-checked="${w.exercises.includes(e.id)}" data-act="toggle-exercise" data-id="${e.id}"><span>${e.name}</span><span>${TICK}</span></button>`).join('')}</div></section>`).join('')}
-    <p class="empty" id="no-match" hidden>No match. Try another name for it.</p><div class="pinned">${DONE}</div></div>`,
+    <button class="row own" id="add-own" data-act="new-exercise"><span>${ADD_OWN}</span><span>${CHEVRON}</span></button>
+    ${GROUP_NAMES.map(g => `<section data-group="${g.toLowerCase()}"><div class="section"><h2>${g}</h2></div><div class="rows">${offered().filter(e => e.group === g).map(e =>
+      `<button class="row" role="checkbox" aria-checked="${w.exercises.includes(e.id)}" data-act="toggle-exercise" data-id="${esc(e.id)}"><span><span class="label">${e.name}</span>${e.own ? '<span class="xs muted"> Yours</span>' : ''}</span><span>${TICK}</span></button>`).join('')}</div></section>`).join('')}
+    <div class="pinned">${DONE}</div></div>`,
+  newExercise: name => `<h2>Add your own exercise</h2><label class="small muted" for="own-name">Name</label><input id="own-name" class="name" maxlength="40" autocomplete="off" enterkeyhint="done" value="${esc(name)}" placeholder="Like Belt Squat">
+    <label class="row"><span>Muscle group</span><select id="own-group"><option value="">Choose</option>${GROUP_NAMES.map(g => `<option>${g}</option>`).join('')}</select></label>
+    <p class="small muted">Sets the starting reps, rest and weight jumps. You can change them later.</p>
+    ${radios('Kind of exercise', Object.entries(KINDS).map(([id, k]) => [`data-act="own-kind" data-id="${id}"`, `<b>${k.name}</b><span class="xs muted">${k.note}</span>`, id === 'small'], ))}
+    <button class="primary" data-act="save-exercise">Add exercise</button><button class="quiet center" data-act="pick">Back to the list</button>`,
   settings: (state, id) => {
     const c = config(state, id);
     const field = (k, label) => `<label class="row"><span>${label}</span><input type="number" inputmode="decimal" min="0" step="any" data-cfg="${id}" data-k="${k}" value="${c[k]}"></label>`;
     return `<h2>${c.name}</h2><p class="small muted">Changes apply the next time you start this lift.</p><div class="rows">
-      ${field('sets', 'Sets, including warm-up')}${field('lo', 'Lowest reps')}${field('hi', 'Highest reps')}${field('step', 'Weight jump, lb')}${field('rest', 'Rest, seconds')}</div>${DONE}`;
+      ${field('sets', 'Sets, including warm-up')}${field('lo', 'Lowest reps')}${field('hi', 'Highest reps')}${field('step', 'Weight jump, lb')}${field('rest', 'Rest, seconds')}</div>
+      ${c.own && !c.gone ? `<label class="small muted" for="rename">Name</label><input id="rename" class="name" maxlength="40" autocomplete="off" enterkeyhint="done" data-id="${esc(id)}" value="${c.name}">
+      <button class="quiet center" data-act="delete-exercise" data-id="${esc(id)}" data-confirm="Tap again to delete">Delete exercise</button>` : ''}${DONE}`;
   },
   textSize: current => `<h2>Text size</h2>${radios('Text size', Object.entries(TEXT_SIZES).map(([id, [label]]) => [`data-act="set-text-size" data-id="${id}"`, label, id === current]))}${DONE}`,
   finish: n => `<h2>Finish now?</h2><p class="small muted">${n === 1 ? '1 set is not ticked and will' : `${n} sets are not ticked and will`} not be saved.</p>

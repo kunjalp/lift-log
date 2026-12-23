@@ -90,14 +90,31 @@ const LIST = {
     ['hanging-knee-raise', 'Hanging Knee Raise', small, { lo: 8, hi: 12, ...body }],
     ['hanging-leg-raise', 'Hanging Leg Raise', small, { lo: 6, hi: 12, ...body }],
     ['russian-twist', 'Russian Twist', small],
-    ['pallof-press', 'Pallof Press (per side)', light],
+    ['pallof-press', 'Pallof Press (per side)', light, { gone: true }], // retired: not offered, but old data still reads
   ],
 };
 
-export const GROUPS = Object.entries(LIST).map(([name, items]) =>
-  ({ name, exercises: items.map(([id, label, kind, extra]) => ({ id, name: label, group: name, ...kind, ...extra })) }));
-export const EXERCISES = GROUPS.flatMap(g => g.exercises);
-const byId = new Map(EXERCISES.map(e => [e.id, e]));
+const BUILT_IN = Object.entries(LIST).flatMap(([group, items]) =>
+  items.map(([id, name, kind, extra]) => ({ id, name, group, ...kind, ...extra })));
+export const GROUP_NAMES = Object.keys(LIST);
+
+// What someone picks when adding their own exercise.
+export const KINDS = {
+  big: { name: 'Big lift', note: 'Several muscles, like squats or rows', base: big },
+  small: { name: 'Small lift', note: 'One muscle, like curls or raises', base: small },
+  body: { name: 'Bodyweight', note: 'No weight needed, like push-ups', base: { ...small, ...body } },
+};
+
+// Built-in and own exercises together. Own names must arrive already HTML-safe.
+// Deleted ones stay, marked gone, so history can still name them.
+let all, byId;
+export function setCustom(list) {
+  all = [...BUILT_IN, ...list.map(c => ({ id: c.id, name: c.name, group: c.group, gone: c.gone, own: true, ...(KINDS[c.kind] || KINDS.small).base }))];
+  byId = new Map(all.map(e => [e.id, e]));
+}
+setCustom([]);
+export const allExercises = () => all;
+export const offered = () => all.filter(e => !e.gone);
 
 export const GOALS = {
   muscle: { name: 'Build muscle', note: 'Around 8–12 reps on big lifts, 2 min rest' },
@@ -107,7 +124,7 @@ export const GOALS = {
 };
 
 export function exerciseConfig(id, goal, own) {
-  const base = byId.get(id);
+  const base = byId.get(id) || { id, name: 'Unknown exercise', ...small };
   return { ...base, ...GOALS[goal]?.[base.size], ...own };
 }
 

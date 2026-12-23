@@ -2,25 +2,30 @@ import { planExercise, progressOf } from './logic.js';
 import { drawChart } from './chart.js';
 import * as db from './db.js';
 import * as ui from './screens.js';
-import { GOALS, STARTER } from './catalog.js';
+import { GOALS, GROUP_NAMES, STARTER, setCustom, offered } from './catalog.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { isApp, tapFeedback, shareFile } from './native.js';
 
 const $ = selector => document.querySelector(selector);
 const view = $('#view');
-const state = { routine: [], goal: null, setup: null, page: null, editing: null, tab: 'train', view: 'lifts', lift: null, inWorkout: false, asking: null, sessions: [], photos: [], overrides: {}, draft: null, pose: 'Back', compare: [], popped: null, textSize: 'default' };
+const state = { custom: [], routine: [], goal: null, setup: null, page: null, editing: null, tab: 'train', view: 'lifts', lift: null, inWorkout: false, asking: null, sessions: [], photos: [], overrides: {}, draft: null, pose: 'Back', compare: [], popped: null, textSize: 'default' };
 try { if (ui.TEXT_SIZES[localStorage.getItem('text-size')]) state.textSize = localStorage.getItem('text-size'); } catch { /* storage blocked: default size */ }
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const number = v => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
 const saveDraft = () => db.setKV('draft', state.draft);
 const saveRoutine = () => db.setKV('routine', state.routine);
+function useCustom(list) { state.custom = list; setCustom(list.map(c => ({ ...c, name: ui.esc(c.name) }))); }
+const saveCustom = list => { useCustom(list); return db.setKV('custom', list); };
+const plain = text => text.trim().replace(/\s+/g, ' ');
+const nameTaken = (name, except) => offered().some(e => e.id !== except && e.name.toLowerCase() === ui.esc(name).toLowerCase());
 const editing = () => ui.workoutById(state, state.editing);
 
 let toastTimer;
 let undo = null;
 function toast(message, { error = false, onUndo = null } = {}) {
   const el = $('#toast');
+  ($('#sheet').open ? $('#sheet') : document.body).append(el); // an open sheet covers everything outside it
   undo = onUndo;
   el.textContent = message;
   if (onUndo) el.insertAdjacentHTML('beforeend', '<button data-act="undo">Undo</button>');
@@ -29,6 +34,7 @@ function toast(message, { error = false, onUndo = null } = {}) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hideToast, 4000);
 }
+$('#sheet').addEventListener('close', () => document.body.append($('#toast')));
 function hideToast() { undo = null; $('#toast').classList.remove('show'); }
 const fail = message => { toast(message, { error: true }); };
 
@@ -124,7 +130,7 @@ async function endWorkout() {
 
 async function exportBackup() {
   const data = { app: 'lift-log', // the first name; kept so older backups still open
-    kv: { routine: state.routine, goal: state.goal, overrides: state.overrides, draft: state.draft }, sessions: state.sessions, photos: state.photos };
+    kv: { custom: state.custom, routine: state.routine, goal: state.goal, overrides: state.overrides, draft: state.draft }, sessions: state.sessions, photos: state.photos };
   const name = `rung-backup-${ui.today()}.json`;
   if (isApp) return shareFile(name, JSON.stringify(data)).catch(() => fail('The backup could not be saved'));
   const file = new File([JSON.stringify(data)], name, { type: 'application/json' });
@@ -279,6 +285,30 @@ const actions = {
     await saveRoutine();
     render();
   },
+  'new-exercise': () => openSheet(ui.sheets.newExercise(plain($('#search')?.value || ''))),
+  'own-kind'(_, button) { button.parentElement.querySelectorAll('[role=radio]').forEach(b => b.setAttribute('aria-checked', b === button)); tapFeedback(); },
+  async 'save-exercise'() {
+    const name = plain($('#own-name').value), group = $('#own-group').value;
+    if (!name) { fail('Give it a name first'); return $('#own-name').focus(); }
+    if (nameTaken(name)) return fail('That one is already on the list');
+    if (!GROUP_NAMES.includes(group)) return fail('Choose a muscle group');
+    const exercise = { id: `own-${uid()}`, name, group, kind: $('#sheet [role=radio][aria-checked=true]').dataset.id };
+    await saveCustom([...state.custom, exercise]);
+    editing().exercises.push(exercise.id);
+    await saveRoutine();
+    tapFeedback();
+    render();
+    openSheet(ui.sheets.pick(state, editing()));
+    toast(`${name} added`);
+  },
+  async 'delete-exercise'({ id }) {
+    await saveCustom(state.custom.map(c => (c.id === id ? { ...c, gone: true } : c)));
+    state.routine.forEach(w => { w.exercises = w.exercises.filter(x => x !== id); });
+    await saveRoutine();
+    closeSheet();
+    render();
+    toast('Exercise deleted. Past workouts are kept.');
+  },
   async 'move-up'({ i }) {
     const { exercises } = editing();
     const at = Number(i);
@@ -343,8 +373,8 @@ view.addEventListener('focusin', e => { if (e.target.dataset.f) e.target.select(
 document.addEventListener('input', e => {
   if (e.target.id === 'workout-name') { editing().name = e.target.value; saveRoutine(); }
   if (e.target.id === 'search') {
-    const words = e.target.value.toLowerCase().split(/\s+/).filter(Boolean);
-    let any = false;
+    const typed = plain(e.target.value);
+    const words = typed.toLowerCase().split(' ').filter(Boolean);
     document.querySelectorAll('.picker section').forEach(group => {
       let shown = 0;
       group.querySelectorAll('.row').forEach(row => {
@@ -353,9 +383,9 @@ document.addEventListener('input', e => {
         shown += !row.hidden;
       });
       group.hidden = !shown;
-      any ||= shown > 0;
     });
-    $('#no-match').hidden = any;
+    $('#add-own').hidden = nameTaken(typed);
+    $('#add-own span').textContent = ui.addOwnLabel(typed);
   }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList?.contains('name')) e.target.blur(); });
@@ -371,7 +401,13 @@ view.addEventListener('input', e => {
 
 document.addEventListener('change', async e => {
   const t = e.target;
-  if (t.dataset.cfg) {
+  if (t.id === 'rename') {
+    const { id } = t.dataset, name = plain(t.value);
+    if (!name || nameTaken(name, id)) { t.value = state.custom.find(c => c.id === id).name; return fail(name ? 'That name is already on the list' : 'It needs a name'); }
+    await saveCustom(state.custom.map(c => (c.id === id ? { ...c, name } : c)));
+    $('#sheet h2').textContent = name;
+    render();
+  } else if (t.dataset.cfg) {
     const { cfg: id, k } = t.dataset;
     const next = { ...ui.config(state, id), [k]: number(t.value) };
     const valid = Number.isInteger(next.sets) && next.sets >= 1 && next.sets <= 12 && next.lo >= 1 && next.hi >= next.lo && next.step > 0 && next.rest > 0;
@@ -420,7 +456,9 @@ function onlyInBrowser() {
 async function load() {
   [state.sessions, state.photos, state.overrides, state.draft] = await Promise.all([
     db.getAll('sessions'), db.getAll('photos'), db.getKV('overrides'), db.getKV('draft')]);
-  [state.routine, state.goal] = await Promise.all([db.getKV('routine'), db.getKV('goal')]);
+  const [routine, goal, custom] = await Promise.all([db.getKV('routine'), db.getKV('goal'), db.getKV('custom')]);
+  Object.assign(state, { routine, goal });
+  useCustom(custom || []);
   state.overrides ||= {};
   state.draft ||= null;
   if (state.draft) state.draft.open ??= 0;

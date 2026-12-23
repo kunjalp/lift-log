@@ -11,7 +11,8 @@ Each set is compared with the same set last time.
 - 14+ days since that exercise: about 10% lighter. 42+ days: about 20% lighter.
 
 ## For other people
-Each person picks a goal (sets reps and rest) and builds workouts from the exercise list. No height or weight is asked for, because nothing would use it. Everything stays on their phone.
+Each person picks a goal (sets reps and rest) and builds workouts from the exercise list. No height or weight is asked for, because nothing would use it. People can add their own exercises from the picker. Everything stays on their phone.
+When releasing, bump `VERSION` in `screens.js` and `CACHE` in `sw.js` together; a test checks they match.
 
 ## Deploy
 Import the repository into Vercel with framework preset "Other" and no build command.

@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { goalLine, suggestSet, planExercise, nextWorkout, estimatedMax, progressOf } from '../logic.js';
 import { niceTicks } from '../chart.js';
-import { EXERCISES, GOALS, STARTER, exerciseConfig } from '../catalog.js';
+import { readFileSync } from 'node:fs';
+import { GOALS, STARTER, allExercises, offered, setCustom, exerciseConfig } from '../catalog.js';
+import { VERSION } from '../screens.js';
+
+const EXERCISES = allExercises();
 
 const hip = exerciseConfig('hip-thrust', 'muscle', STARTER.overrides['hip-thrust']);
 const set = (weight, reps, left, warmup = false) => ({ weight, reps, left, warmup });
@@ -94,4 +98,18 @@ test('strength graph: bodyweight lifts count reps', () => {
 });
 test('axis ticks cover the data', () => {
   for (const [a, b] of [[234, 247], [10, 10], [5, 400], [12, 13]]) { const t = niceTicks(a, b); assert.ok(t[0] <= a && t.at(-1) >= b && t.length >= 2 && t.length <= 6, `${a} ${b} ${t}`); }
+});
+test('own exercises get sensible numbers, and deleted ones keep their name', () => {
+  setCustom([{ id: 'own-1', name: 'Belt Squat', group: 'Legs', kind: 'big' }, { id: 'own-2', name: 'Old One', group: 'Arms', kind: 'body', gone: true }]);
+  const own = exerciseConfig('own-1', 'strength');
+  assert.deepEqual([own.name, own.lo, own.hi, own.rest, own.step], ['Belt Squat', 4, 6, 180, 5]);
+  assert.ok(offered().some(e => e.id === 'own-1') && !offered().some(e => e.id === 'own-2'));
+  assert.equal(exerciseConfig('own-2', 'muscle').name, 'Old One');
+  assert.equal(exerciseConfig('pallof-press', 'muscle').name, 'Pallof Press (per side)');
+  assert.ok(!offered().some(e => e.id === 'pallof-press'));
+  assert.ok(exerciseConfig('not-a-thing', 'muscle').sets > 0);
+  setCustom([]);
+});
+test('version in Settings matches the cached version', () => {
+  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), new RegExp(`rung-v${VERSION}'`));
 });

@@ -12,7 +12,7 @@ let offset = 0, stop = () => {}, closing = false, drag = null;
 // Keep the sheet inside the part that is still visible.
 const visible = window.visualViewport;
 function fitKeyboard() {
-  const covered = root.open && innerHeight - visible.height > 120;
+  const covered = root.open && document.documentElement.clientHeight - visible.height > 120;
   root.style.top = covered ? `${visible.offsetTop}px` : '';
   root.style.height = covered ? `${visible.height}px` : '';
   root.style.setProperty('--room', covered ? `${visible.height}px` : '100dvh');
@@ -52,7 +52,14 @@ export function openSheet(html) {
   content.scrollTop = 0;
   const title = content.querySelector('h2');
   if (title) root.setAttribute('aria-label', title.textContent);
-  if (!root.open) { document.body.classList.add('locked'); root.showModal(); }
+  if (!root.open) {
+    document.body.classList.add('locked');
+    // Opening a dialog jumps to its first text box, which would pop up the keyboard.
+    content.inert = true;
+    root.showModal();
+    panel.focus({ preventScroll: true });
+    content.inert = false;
+  }
 }
 
 export function closeSheet(velocity = 0) {
