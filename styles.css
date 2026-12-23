@@ -26,6 +26,7 @@
 @media (prefers-reduced-transparency:reduce) { :root { --page-gradient:none; } }
 
 *, ::before, ::after { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+* { touch-action:manipulation; } /* no double-tap zoom; pinch still works on the website */
 html { font-size:93.75%; overscroll-behavior:none; background:var(--app); }
 body { margin:0; color:var(--fg); font:500 1rem/1.4 "Plus Jakarta Sans", system-ui, sans-serif; overscroll-behavior:none; }
 body.locked { overflow:hidden; }
@@ -74,6 +75,9 @@ main { max-width:32rem; margin:0 auto; padding:calc(env(safe-area-inset-top) + v
 .primary { display:block; width:100%; min-height:3.2rem; border-radius:.5rem; background:var(--olive); color:var(--on-olive); font-weight:700; }
 .quiet { min-height:44px; color:var(--fg-muted); font-weight:600; font-size:.875rem; }
 .quiet.armed { color:var(--danger); }
+/* The wording changes on tap, so a fade would show both at once. */
+[data-confirm], [data-confirm]:active { transition:none; opacity:1; }
+[data-confirm].center { min-width:14rem; }
 .center { display:block; margin:1rem auto 0; padding:0 1rem; }
 .empty { padding:2.5rem 0; text-align:center; color:var(--fg-muted); font-size:.875rem; }
 .empty p { max-width:20rem; margin:0 auto; text-wrap:balance; }
@@ -101,7 +105,7 @@ main { max-width:32rem; margin:0 auto; padding:calc(env(safe-area-inset-top) + v
 .band button { width:44px; height:44px; display:grid; place-items:center; color:var(--fg-muted); }
 .goal { padding:.75rem 0 .35rem; font-size:.95rem; }
 /* One set: number, a joined weight and reps field, and a round check */
-.set { display:grid; grid-template-columns:1.5rem minmax(0,1fr) 44px; column-gap:.6rem; align-items:center; padding:.55rem 0; border-top:1px solid var(--line); }
+.set { display:grid; grid-template-columns:1.5rem minmax(0,1fr) 36px; column-gap:.35rem; align-items:center; padding:.55rem 0; border-top:1px solid var(--line); }
 .set .no { min-height:3.6rem; text-align:left; font-weight:600; color:var(--fg-muted); }
 .set.current .no { color:var(--fg); }
 .field { display:flex; min-height:3.6rem; border-radius:.875rem; background:var(--surface-2); }
@@ -123,10 +127,13 @@ main { max-width:32rem; margin:0 auto; padding:calc(env(safe-area-inset-top) + v
 .set.done .field { background:none; }
 .set.done .field > * + * { border-color:transparent; }
 .set.done .left { cursor:pointer; }
-.set .check { width:44px; height:44px; border-radius:50%; display:grid; place-items:center; border:2px solid var(--fg-muted); color:transparent; }
+/* Looks 28px, taps like 44px; the spare 8px hangs into the margin so the circle lines up with it */
+.set .check { position:relative; width:44px; height:44px; display:grid; place-items:center; color:transparent; }
+.set .check::before { content:""; position:absolute; inset:8px; border:1.5px solid var(--fg-muted); border-radius:50%; }
 .set:not(.current):not(.done) .check { opacity:.45; }
-.set.done .check { background:var(--olive); border-color:var(--olive); color:var(--on-olive); }
-.set .check svg { stroke-width:3; }
+.set.done .check { color:var(--on-olive); }
+.set.done .check::before { background:var(--olive); border-color:var(--olive); }
+.set .check svg { position:relative; width:16px; height:16px; stroke-width:3.2; }
 .set .last { grid-column:2; padding:.4rem 0 .1rem; text-align:center; }
 .pop svg { animation:pop .35s cubic-bezier(.34,1.56,.64,1); }
 @keyframes pop { from { transform:scale(.5); opacity:0; } 60% { transform:scale(1.15); } }

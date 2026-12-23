@@ -1,5 +1,7 @@
 // Only what the iPhone app does differently from the website. Capacitor puts its bridge on window.
 export const isApp = location.protocol === 'capacitor:';
+// Capacitor turns pinch zoom off, so any other zoom would leave people stuck. Text size is in Settings.
+if (isApp) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
 const call = (plugin, method, options) => window.Capacitor.nativePromise(plugin, method, options);
 
 export function tapFeedback(kind = 'light') {

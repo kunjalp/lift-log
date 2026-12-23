@@ -165,11 +165,16 @@ const actions = {
   resume() { state.inWorkout = true; return true; },
   minimise() { state.inWorkout = false; state.asking = null; window.scrollTo(0, 0); return true; },
   async home() {
-    if (state.sessions.some(s => s.type === 'home' && s.date === ui.today())) return fail('Already marked today');
-    const session = { id: uid(), type: 'home', date: ui.today(), savedAt: Date.now() };
-    await db.put('sessions', session);
-    state.sessions.push(session);
-    toast('Home workout marked');
+    const marked = state.sessions.find(ui.isHomeToday);
+    if (marked) {
+      await db.remove('sessions', marked.id);
+      state.sessions = state.sessions.filter(s => s !== marked);
+    } else {
+      const session = { id: uid(), type: 'home', date: ui.today(), savedAt: Date.now() };
+      await db.put('sessions', session);
+      state.sessions.push(session);
+    }
+    tapFeedback();
     render();
   },
   async open({ i }) { state.draft.open = Number(i); state.asking = null; await saveDraft(); render(); showOpen(); },
@@ -372,9 +377,19 @@ function needsSecondTap(button) {
   return true;
 }
 
+// An accidental double tap counts once, even if the first tap changed what is under the finger.
+const REPEATS = ['step-reps', 'rest']; // buttons meant to be tapped quickly
+let lastTap = { at: -1000 };
+function isDoubleTap(e, button) {
+  const { timeStamp: at, clientX: x, clientY: y } = e;
+  const close = e.detail > 0 && at - lastTap.at < 350 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30;
+  if (!close) lastTap = { at, x, y };
+  return close && !REPEATS.includes(button.dataset.act);
+}
+
 document.addEventListener('click', async e => {
   const button = e.target.closest('[data-act], [data-tab]');
-  if (!button || needsSecondTap(button)) return;
+  if (!button || isDoubleTap(e, button) || needsSecondTap(button)) return;
   if (button.dataset.tab) { tapFeedback(); hideToast(); state.tab = button.dataset.tab; render(); return window.scrollTo(0, 0); }
   if (await actions[button.dataset.act](button.dataset, button) === true) { await saveDraft(); render(); }
 });

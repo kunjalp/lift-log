@@ -2,7 +2,7 @@
 import { planExercise, nextWorkout, goalLine, progressOf } from './logic.js';
 import { GROUP_NAMES, KINDS, GOALS, FOCUS, allExercises, offered, exerciseConfig } from './catalog.js';
 
-export const VERSION = 12; // shown in Settings; bump together with CACHE in sw.js
+export const VERSION = 13; // shown in Settings; bump together with CACHE in sw.js
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const localDay = date => date.toLocaleDateString('en-CA');
@@ -66,6 +66,7 @@ function lastDone(state, id) {
   return dates.length ? `Last done ${nice(dates.at(-1))}` : 'Not done yet';
 }
 
+export const isHomeToday = s => s.type === 'home' && s.date === today();
 export function home(state) {
   const open = state.draft;
   const main = open || nextWorkout(state.sessions, state.routine);
@@ -79,7 +80,7 @@ export function home(state) {
       <button class="primary" ${open ? 'data-act="resume"' : `data-act="start" data-id="${esc(main.id)}"`}>${open ? 'Continue workout' : 'Start workout'}</button></section>
     ${open ? '' : `${section(others.length ? 'Do a different one' : 'Something else')}<div class="rows">
       ${others.map(w => row(`data-act="start" data-id="${esc(w.id)}"`, esc(w.name), lastDone(state, w.id))).join('')}
-      ${row('data-act="home"', 'Home workout', 'Mark today as done')}
+      <button class="row" role="checkbox" aria-checked="${state.sessions.some(isHomeToday)}" data-act="home"><span><b>I worked out at home today</b><span class="xs muted">Marks the day. No sets or weights.</span></span><span>${TICK}</span></button>
       ${row('data-act="edit-routine"', 'Edit my workouts')}</div>`}`;
 }
 
