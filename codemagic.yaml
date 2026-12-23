@@ -10,8 +10,9 @@ workflows:
         XCODE_PROJECT: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
         BUNDLE_ID: "com.kunjalpurohit.rung"
+        APP_STORE_APPLE_ID: "6850927804"
       groups:
-        - rung_signing # CM_CERTIFICATE, CM_CERTIFICATE_PASSWORD, CM_PROVISIONING_PROFILE
+        - rung_signing # CERTIFICATE_PRIVATE_KEY
       node: 22
       xcode: latest
     scripts:
@@ -21,19 +22,18 @@ workflows:
         script: npm test
       - name: Copy the app into the iPhone project
         script: npm run app
-      - name: Set up signing
+      - name: Fetch or create signing files
         script: |
           set -e
           keychain initialize
-          PROFILES="$HOME/Library/MobileDevice/Provisioning Profiles"
-          mkdir -p "$PROFILES"
-          echo "$CM_PROVISIONING_PROFILE" | base64 --decode > "$PROFILES/rung.mobileprovision"
-          echo "$CM_CERTIFICATE" | base64 --decode > /tmp/certificate.p12
-          keychain add-certificates --certificate /tmp/certificate.p12 --certificate-password "$CM_CERTIFICATE_PASSWORD"
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
+          keychain add-certificates
           xcode-project use-profiles --project "$XCODE_PROJECT"
       - name: Set the build number
         script: |
-          perl -pi -e "s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = $BUILD_NUMBER;/" "$XCODE_PROJECT/project.pbxproj"
+          LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || true)
+          NEXT=$((${LATEST:-0} + 1))
+          perl -pi -e "s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = $NEXT;/" "$XCODE_PROJECT/project.pbxproj"
           grep CURRENT_PROJECT_VERSION "$XCODE_PROJECT/project.pbxproj"
       - name: Build the app
         script: xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME"
