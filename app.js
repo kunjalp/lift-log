@@ -9,7 +9,7 @@ import { isApp, tapFeedback, shareFile } from './native.js';
 
 const $ = selector => document.querySelector(selector);
 const view = $('#view');
-const state = { custom: [], routine: [], goal: null, setup: null, page: null, editing: null, tab: 'train', view: 'lifts', lift: null, inWorkout: false, asking: null, sessions: [], photos: [], overrides: {}, focus: {}, draft: null, pose: 'Back', compare: [], popped: null, textSize: 'default' };
+const state = { custom: [], routine: [], goal: null, setup: null, page: null, editing: null, tab: 'train', view: 'overview', lift: null, inWorkout: false, asking: null, sessions: [], photos: [], overrides: {}, focus: {}, draft: null, pose: 'Back', compare: [], popped: null, fresh: false, done: null, textSize: 'default' };
 try { if (ui.TEXT_SIZES[localStorage.getItem('text-size')]) state.textSize = localStorage.getItem('text-size'); } catch { /* storage blocked: default size */ }
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -48,6 +48,7 @@ function render() {
   view.innerHTML = state.editing ? ui.editWorkout(state)
     : state.page === 'routine' || state.setup === 'routine' ? ui.routine(state)
     : state.setup ? ui.setup[state.setup](state)
+    : state.page === 'finished' ? ui.finished(state)
     : lifting ? ui.workout(state) : { train: ui.home, history: ui.history, progress: ui.progressTab, settings: ui.settings }[state.tab](state);
   $('#dock').innerHTML = lifting ? ui.dock(state) : '';
   document.querySelectorAll('nav button').forEach((b, i) => {
@@ -60,6 +61,7 @@ function render() {
   if (lifting) document.body.style.setProperty('--clear', `${$('#dock').offsetHeight + 12}px`);
   else document.body.style.removeProperty('--clear');
   state.popped = null;
+  state.fresh = false;
   showChart();
   tick();
 }
@@ -117,9 +119,11 @@ async function saveWorkout() {
   const session = { id: uid(), type: 'gym', workoutId: state.draft.workoutId, name: ui.workoutById(state, state.draft.workoutId)?.name || state.draft.name, date: state.draft.date, savedAt: Date.now(), entries };
   await db.put('sessions', session);
   state.sessions.push(session);
+  const minutes = Math.round((Date.now() - state.draft.startedAt) / 60000);
+  state.done = { name: session.name, sets: entries.reduce((n, e) => n + e.sets.length, 0), minutes: minutes < 300 ? minutes : 0, bests: ui.bests(state).get(session.id) || [] };
+  Object.assign(state, { page: 'finished', fresh: true });
   await endWorkout();
   tapFeedback('success');
-  toast('Workout saved');
 }
 async function endWorkout() {
   Object.assign(state, { draft: null, inWorkout: false, asking: null });
@@ -157,6 +161,7 @@ const actions = {
   close: () => closeSheet(),
   async start({ id }) {
     const workout = ui.workoutById(state, id);
+    closeSheet();
     state.draft = { workoutId: id, name: workout.name, date: ui.today(), startedAt: Date.now(), restEnd: null, open: 0, entries: workout.exercises.map(e => buildEntry(e)) };
     state.inWorkout = true;
     window.scrollTo(0, 0);
@@ -173,8 +178,11 @@ const actions = {
       const session = { id: uid(), type: 'home', date: ui.today(), savedAt: Date.now() };
       await db.put('sessions', session);
       state.sessions.push(session);
+      state.fresh = true;
     }
     tapFeedback();
+    closeSheet();
+    toast(marked ? 'Home workout removed' : 'Home workout marked');
     render();
   },
   async open({ i }) { state.draft.open = Number(i); state.asking = null; await saveDraft(); render(); showOpen(); },
@@ -273,7 +281,11 @@ const actions = {
   },
   async 'use-starter'() { useStarter(); await saveSetup(); render(); },
   'finish-setup'() { state.setup = null; state.tab = 'train'; render(); window.scrollTo(0, 0); },
-  'edit-routine'() { state.page = 'routine'; render(); window.scrollTo(0, 0); },
+  others: () => openSheet(ui.sheets.others(state)),
+  garden: () => openSheet(ui.sheets.garden(state)),
+  'leave-finished'() { Object.assign(state, { page: null, done: null, tab: 'train' }); render(); window.scrollTo(0, 0); },
+  'show-lift'({ id }) { Object.assign(state, { lift: id, view: 'lifts' }); render(); window.scrollTo(0, 0); },
+  'edit-routine'() { closeSheet(); state.page = 'routine'; render(); window.scrollTo(0, 0); },
   'leave-routine'() { state.page = null; render(); window.scrollTo(0, 0); },
   'add-workout'() {
     const workout = { id: uid(), name: '', exercises: [] };

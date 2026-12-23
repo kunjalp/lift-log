@@ -131,11 +131,13 @@ export const FOCUS = {
 };
 const RANK = ['maintain', 'strong', 'grow'];
 
-// Squats, lunges and deadlifts sit under Legs but train glutes too. A glute focus
-// can raise them, and never cuts them.
-function focusOf({ group, size }, focus) {
-  const own = focus[group], glutes = focus.Glutes;
-  const raised = group === 'Legs' && size === 'big' && RANK.indexOf(glutes) > Math.max(0, RANK.indexOf(own));
+// Squats, lunges and deadlifts sit under Legs but train glutes too.
+export const trains = ({ group, size }) => (group === 'Legs' && size === 'big' ? ['Glutes', 'Legs'] : [group]);
+
+// A glute focus can raise those leg lifts, and never cuts them.
+function focusOf(lift, focus) {
+  const own = focus[lift.group], glutes = focus.Glutes;
+  const raised = trains(lift).length > 1 && RANK.indexOf(glutes) > Math.max(0, RANK.indexOf(own));
   return FOCUS[raised ? glutes : own];
 }
 

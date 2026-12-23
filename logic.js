@@ -57,7 +57,16 @@ export function goalLine(sets) {
   if (which('up').length) parts.push(`More weight on ${list(which('up'))}.`);
   if (which('rep').length) parts.push(`More reps on ${list(which('rep'))}.`);
   if (which('down').length) parts.push(`Less weight on ${list(which('down'))}.`);
+  if (which('reset').length) parts.push(`Stuck on ${list(which('reset'))}, so go lighter and build back up.`);
   return parts.join(' ') || 'Match last time.';
+}
+
+// The same set, at the limit, three times running: repeating it again will not help.
+function easeOff(s, past, cfg) {
+  const [a, b, c] = past;
+  const lighter = s.weight - Math.max(cfg.step, roundTo(s.weight * 0.1, cfg.step));
+  const stuck = c && a.left === 0 && a.weight === b.weight && b.weight === c.weight && a.reps <= c.reps && !b.warmup && !c.warmup;
+  return stuck && lighter > 0 ? { ...s, weight: lighter, kind: 'reset' } : s;
 }
 
 export function planExercise(cfg, sessions, today) {
@@ -69,7 +78,8 @@ export function planExercise(cfg, sessions, today) {
     const at = h => h.sets.find(x => x.n === i);
     const same = history.map(at).find(Boolean) ?? null;
     const prev = same ?? last?.sets.at(-1) ?? null;
-    const s = suggestSet(prev, cfg, gap);
+    let s = suggestSet(prev, cfg, gap);
+    if (s.kind === 'hold') s = easeOff(s, history.map(at).filter(Boolean), cfg);
     if (!last) s.warmup = Boolean(cfg.warmupFirst && i === 0);
     return { ...s, last: same };
   });
@@ -102,4 +112,43 @@ export function progressOf(sessions, cfg) {
     return { date, value: Math.round(score(best)), weight: best.weight, reps: best.reps };
   });
   return { inReps, points };
+}
+
+const inOrder = sessions => [...sessions].sort((a, b) => a.date.localeCompare(b.date) || a.savedAt - b.savedAt);
+
+// Lifts that beat every earlier day, by session id. The first time a lift is done does not count.
+export function newBests(sessions, isBodyweight = () => false) {
+  const best = new Map(), found = new Map();
+  for (const session of inOrder(sessions)) {
+    for (const { exerciseId: id, sets } of session.entries || []) {
+      const score = s => (isBodyweight(id) || !s.weight ? s.reps : estimatedMax(s.weight, s.reps));
+      const working = sets.filter(s => !s.warmup && s.reps > 0);
+      if (!working.length) continue;
+      const top = working.reduce((a, b) => (score(b) > score(a) ? b : a));
+      if (best.has(id) && score(top) > best.get(id)) found.set(session.id, [...(found.get(session.id) || []), { id, weight: top.weight, reps: top.reps }]);
+      best.set(id, Math.max(score(top), best.get(id) || 0));
+    }
+  }
+  return found;
+}
+
+// Every finished workout is a leaf. A full plant is kept and the next workout starts another.
+// At most one flower per rung, on the first workout there with a new best.
+export function grow(sessions, bests, { full, perRung }) {
+  const all = inOrder(sessions), plants = [];
+  all.forEach((s, k) => {
+    if (k % full === 0) plants.push({ n: 0, flowers: [] });
+    const p = plants.at(-1);
+    p.n += 1;
+    const rung = Math.ceil(p.n / perRung);
+    if (bests.has(s.id) && !p.flowers.some(i => Math.ceil(i / perRung) === rung)) p.flowers.push(p.n);
+  });
+  return plants.length ? plants : [{ n: 0, flowers: [] }];
+}
+
+// First and latest day since a date, if the lift is stronger now.
+export function gainSince(points, since) {
+  const recent = points.filter(p => p.date >= since);
+  const [from, to] = [recent[0], recent.at(-1)];
+  return recent.length > 1 && to.value > from.value ? { from, to } : null;
 }

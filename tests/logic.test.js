@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { goalLine, suggestSet, planExercise, nextWorkout, estimatedMax, progressOf } from '../logic.js';
+import { goalLine, suggestSet, planExercise, nextWorkout, estimatedMax, progressOf, newBests, grow, gainSince } from '../logic.js';
 import { niceTicks } from '../chart.js';
 import { readFileSync } from 'node:fs';
 import { GOALS, STARTER, allExercises, offered, setCustom, exerciseConfig } from '../catalog.js';
@@ -137,4 +137,33 @@ test('own exercises get sensible numbers, and deleted ones keep their name', () 
 });
 test('version in Settings matches the cached version', () => {
   assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), new RegExp(`rung-v${VERSION}'`));
+});
+test('three stuck sessions at the limit ease off once, then build again', () => {
+  const press = exerciseConfig('shoulder-press', 'muscle');
+  const day = (d, ...sets) => gym(d, 'upper', [{ exerciseId: 'shoulder-press', sets: sets.map((s, n) => ({ ...s, n })) }]);
+  const plan = (...days) => planExercise(press, days, '2026-12-20').map(s => [s.weight, s.reps, s.kind]);
+  const same = ['2026-12-05', '2026-12-10', '2026-12-15'].map(d => day(d, set(40, 12, 0)));
+  assert.deepEqual(plan(...same)[0], [35, 12, 'reset']);
+  assert.deepEqual(plan(...same.slice(1))[0], [40, 12, 'hold']); // only twice
+  assert.equal(plan(same[0], same[1], day('2026-12-15', set(40, 12, 2)))[0][2], 'rep'); // had more in the tank
+  assert.equal(plan(same[0], same[1], day('2026-12-15', set(40, 13, 0)))[0][2], 'hold'); // still moving
+  assert.deepEqual(plan(...same, day('2026-12-18', set(35, 12, 2)))[0], [35, 13, 'rep']); // no second drop
+  assert.equal(goalLine([{ kind: 'up' }, { kind: 'reset' }]), 'More weight on set 1. Stuck on set 2, so go lighter and build back up.');
+});
+test('the plant: a leaf per workout, new plant after a full one, one flower per rung', () => {
+  const size = { full: 40, perRung: 4 };
+  assert.deepEqual(grow([], new Map(), size), [{ n: 0, flowers: [] }]);
+  const lift = (i, w) => ({ ...gym(`2026-01-${String(i).padStart(2, '0')}`, 'x', [{ exerciseId: 'rdl', sets: [set(w, 8, 1)] }], i), id: `s${i}` });
+  const some = [lift(1, 50), lift(2, 55), { id: 'h', type: 'home', date: '2026-01-03', savedAt: 3 }, lift(4, 60), lift(5, 60), lift(6, 65)];
+  const bests = newBests(some);
+  assert.deepEqual([...bests.keys()], ['s2', 's4', 's6']);
+  assert.deepEqual(grow(some, bests, size), [{ n: 6, flowers: [2, 6] }]);
+  const many = n => Array.from({ length: n }, (_, i) => ({ id: i, type: 'home', date: '2026-01-01', savedAt: i }));
+  assert.deepEqual(grow(many(40), new Map(), size).map(p => p.n), [40]);
+  assert.deepEqual(grow(many(41), new Map(), size).map(p => p.n), [40, 1]);
+});
+test('going up compares the first and latest day in the window', () => {
+  const p = (date, value) => ({ date, value });
+  assert.deepEqual(gainSince([p('2026-10-01', 50), p('2026-12-01', 90), p('2026-12-10', 100)], '2026-11-25'), { from: p('2026-12-01', 90), to: p('2026-12-10', 100) });
+  assert.equal(gainSince([p('2026-10-01', 50), p('2026-12-10', 100)], '2026-11-25'), null);
 });

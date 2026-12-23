@@ -1,8 +1,9 @@
 // Markup only. Everything here returns a string and changes nothing.
-import { planExercise, nextWorkout, goalLine, progressOf } from './logic.js';
-import { GROUP_NAMES, KINDS, GOALS, FOCUS, allExercises, offered, exerciseConfig } from './catalog.js';
+import { planExercise, nextWorkout, goalLine, progressOf, newBests, grow, gainSince } from './logic.js';
+import { plant, FULL, PER_RUNG } from './plant.js';
+import { GROUP_NAMES, KINDS, GOALS, FOCUS, allExercises, offered, exerciseConfig, trains } from './catalog.js';
 
-export const VERSION = 13; // shown in Settings; bump together with CACHE in sw.js
+export const VERSION = 14; // shown in Settings; bump together with CACHE in sw.js
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const localDay = date => date.toLocaleDateString('en-CA');
@@ -34,6 +35,7 @@ const BACK = icon('M15 6l-6 6 6 6');
 export function header(state, lifting) {
   if (state.editing) return `<div><button class="back" data-act="leave-workout" aria-label="Back to workouts">${BACK}</button><h1>Edit workout</h1></div>`;
   if (state.setup) return `<div>${state.setup === 'routine' ? `<button class="back" data-act="setup" data-step="goal" aria-label="Back to goal">${BACK}</button>` : ''}<h1>Rung</h1></div>`;
+  if (state.page === 'finished') return '';
   if (state.page === 'routine') return `<div><button class="back" data-act="leave-routine" aria-label="Back">${BACK}</button><h1>My workouts</h1></div>`;
   if (!lifting) return `<div><h1>${TITLES[state.tab]}</h1></div>`;
   const p = progress(state.draft);
@@ -67,21 +69,37 @@ function lastDone(state, id) {
 }
 
 export const isHomeToday = s => s.type === 'home' && s.date === today();
+
+/* The plant: worked out from the saved workouts, never stored */
+export const bests = state => newBests(state.sessions, id => config(state, id).bodyweight);
+export const garden = state => grow(state.sessions, bests(state), { full: FULL, perRung: PER_RUNG });
+const toGo = n => (n === FULL ? 'It reached the top. Your next workout starts a new plant.' : n && n % PER_RUNG === 0 ? 'A new rung.' : `${PER_RUNG - (n % PER_RUNG)} more to the next rung.`);
+const pot = (p, extra) => plant({ ...p, ...extra, label: `Your plant, ${plural(p.n, 'leaf').replace('leafs', 'leaves')}` });
+
 export function home(state) {
   const open = state.draft;
   const main = open || nextWorkout(state.sessions, state.routine);
   if (!main) return `${week(state)}${empty('You have no workouts yet. Add one to get your first plan.')}<button class="primary" data-act="edit-routine">Add a workout</button>`;
-  const others = state.routine.filter(w => w !== main && w.exercises.length);
   const p = open && progress(open);
   const names = open ? open.entries.map(e => e.exerciseId) : main.exercises;
+  const shown = names.length > 5 ? names.slice(0, 4) : names;
+  const now = garden(state).at(-1), total = state.sessions.length;
   return `${week(state)}
-    <section class="next"><p class="small muted">${open ? `In progress, ${p.done} of ${p.total} sets done` : 'Up next'}</p><h2>${open ? nameOf(state, open) : esc(main.name)}</h2>
-      <div class="rows">${names.map(id => `<div class="row"><span>${config(state, id).name}</span><span class="num">${target(state, id)}</span></div>`).join('')}</div>
+    <section class="next"><div class="today"><div class="plan"><p class="small muted">${open ? `In progress, ${p.done} of ${p.total} sets` : 'Up next'}</p><h2>${open ? nameOf(state, open) : esc(main.name)}</h2>
+        <ul>${shown.map(id => `<li><b>${config(state, id).name.replace(/ \(per \w+\)$/, '')}</b><span class="xs muted num">${target(state, id)}</span></li>`).join('')}${shown.length < names.length ? `<li class="xs muted">and ${names.length - shown.length} more</li>` : ''}</ul></div>
+      <button class="grown" data-act="garden">${pot(now, { fresh: state.fresh })}<span class="xs muted num">${total ? plural(total, 'workout') : 'Finish a workout to grow a leaf'}</span></button></div>
       <button class="primary" ${open ? 'data-act="resume"' : `data-act="start" data-id="${esc(main.id)}"`}>${open ? 'Continue workout' : 'Start workout'}</button></section>
-    ${open ? '' : `${section(others.length ? 'Do a different one' : 'Something else')}<div class="rows">
-      ${others.map(w => row(`data-act="start" data-id="${esc(w.id)}"`, esc(w.name), lastDone(state, w.id))).join('')}
-      <button class="row" role="checkbox" aria-checked="${state.sessions.some(isHomeToday)}" data-act="home"><span><b>I worked out at home today</b><span class="xs muted">Marks the day. No sets or weights.</span></span><span>${TICK}</span></button>
-      ${row('data-act="edit-routine"', 'Edit my workouts')}</div>`}`;
+    ${open ? '' : `<div class="rows else">${row('data-act="others"', 'Do something else')}</div>`}`;
+}
+
+export function finished(state) {
+  const { name, sets, minutes, bests: best } = state.done;
+  const now = garden(state).at(-1);
+  return `<div class="finished"><h2>${esc(name)} done</h2><p class="muted num">${plural(sets, 'set')}${minutes ? ` in ${minutes} min` : ''}</p>
+    ${pot(now, { fresh: state.fresh, happy: true })}
+    <p class="grew">${now.n === 1 ? 'First leaf.' : 'New leaf.'} ${toGo(now.n)}</p>
+    ${best.length ? `<div class="rows">${best.slice(0, 3).map(b => `<div class="row"><span>${config(state, b.id).name}</span><span class="best num">New best, ${lifted(b)}</span></div>`).join('')}</div>` : ''}
+    <button class="primary" data-act="leave-finished">Done</button></div>`;
 }
 
 function setRow(state, entry, i, s, j) {
@@ -152,8 +170,54 @@ export const shownLift = state => { const all = trackedLifts(state); return (all
 const chooser = (act, label) => `<button class="chooser" data-act="${act}" aria-haspopup="dialog"><h2>${label}</h2>${icon('M6 9l6 6 6-6')}</button>`;
 
 export function progressTab(state) {
-  return `<div class="tabs">${[['lifts', 'Lifts'], ['photos', 'Photos']].map(([id, label]) => `<button data-act="view" data-id="${id}" class="${id === state.view ? 'on' : ''}" aria-pressed="${id === state.view}">${label}</button>`).join('')}</div>
-    ${state.view === 'lifts' ? lifts(state) : photos(state)}`;
+  const views = { overview, lifts, photos };
+  return `<div class="tabs">${[['overview', 'Overview'], ['lifts', 'Lifts'], ['photos', 'Photos']].map(([id, label]) => `<button data-act="view" data-id="${id}" class="${id === state.view ? 'on' : ''}" aria-pressed="${id === state.view}">${label}</button>`).join('')}</div>
+    ${views[state.view](state)}`;
+}
+
+const daysAgo = n => { const d = new Date(); return localDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() - n)); };
+const working = c => c.sets - (c.warmupFirst ? 1 : 0);
+
+// Working sets per muscle: done since Monday, and what one round of the routine adds up to.
+function weekSets(state) {
+  const monday = daysAgo((new Date().getDay() + 6) % 7);
+  const recent = state.sessions.filter(s => s.type === 'gym' && s.date >= monday);
+  const rows = new Map();
+  const add = (id, key, n) => trains(config(state, id)).forEach(g => { const r = rows.get(g) || { done: 0, plan: 0 }; r[key] += n; rows.set(g, r); });
+  state.routine.forEach(w => w.exercises.forEach(id => add(id, 'plan', working(config(state, id)))));
+  recent.forEach(s => s.entries.forEach(e => add(e.exerciseId, 'done', e.sets.filter(x => !x.warmup).length)));
+  const list = [...rows].filter(([g]) => GROUP_NAMES.includes(g)).map(([name, r]) => ({ name, ...r }))
+    .sort((a, b) => (state.focus[b.name] === 'grow') - (state.focus[a.name] === 'grow') || b.plan - a.plan || b.done - a.done);
+  return { count: recent.length, list };
+}
+
+function overview(state) {
+  const { count, list } = weekSets(state);
+  if (!list.length) return empty('Add a workout and your week shows up here.');
+  const most = Math.max(...list.map(r => Math.max(r.plan, r.done)), 1);
+  const planned = state.routine.filter(w => w.exercises.length).length;
+  const since = daysAgo(28);
+  const tracked = trackedLifts(state);
+  const up = tracked.map(({ id, name }) => { const { inReps, points } = progressOf(state.sessions, config(state, id)); return { id, name, inReps, gain: gainSince(points, since) }; })
+    .filter(l => l.gain).sort((a, b) => b.gain.to.value / b.gain.from.value - a.gain.to.value / a.gain.from.value).slice(0, 5);
+  const stuck = tracked.map(({ id, name }) => {
+    const set = planExercise(config(state, id), state.sessions, today()).filter(s => s.kind === 'reset').sort((a, b) => b.weight - a.weight)[0];
+    return set && { id, name, set };
+  }).filter(Boolean);
+  const several = tracked.some(l => l.days > 1);
+  return `${heading('This week', count <= planned ? `${count} of ${plural(planned, 'workout')}` : plural(count, 'workout'))}
+    <div class="bars">${list.map(r => `<div><span>${r.name}</span><span class="bar"><i style="width:${(100 * Math.max(r.plan, r.done)) / most}%"><b style="width:${(100 * r.done) / Math.max(r.plan, r.done, 1)}%"></b></i></span><span class="xs muted num">${r.plan ? `${r.done} of ${r.plan}` : r.done}</span></div>`).join('')}</div>
+    <p class="xs muted note">Working sets.${['Glutes', 'Legs'].every(g => list.some(r => r.name === g)) ? ' Squats, lunges and deadlifts count for glutes and legs.' : ''}</p>
+    ${heading('Going up', up.length ? 'Last 4 weeks' : '')}
+    ${up.length ? `<div class="rows">${up.map(({ id, name, inReps, gain }) => `<button class="row" data-act="show-lift" data-id="${id}"><span><b>${name}</b><span class="xs muted num">${lifted(gain.from)} to ${lifted(gain.to)}</span></span><span class="numeral gain">${gained(gain, inReps)}</span></button>`).join('')}</div>`
+      : `<p class="small muted">${several ? 'Nothing has gone up in the last 4 weeks yet.' : 'Do a lift on two different days and you will see here if it is going up.'}</p>`}
+    ${stuck.length ? `${heading('Stuck', 'Same 3 times in a row')}<div class="rows">${stuck.map(({ id, name, set }) => `<button class="row" data-act="show-lift" data-id="${id}"><span><b>${name}, ${lifted(set.last)}</b><span class="small">Next time, drop to ${set.weight} lb and build back up.</span></span><span>${CHEVRON}</span></button>`).join('')}</div>` : ''}`;
+}
+const heading = (title, note) => `<div class="heading"><h2>${title}</h2><span class="xs muted num">${note}</span></div>`;
+function gained({ from, to }, inReps) {
+  const lb = Math.round((to.weight - from.weight) * 10) / 10, reps = to.reps - from.reps;
+  if (!inReps && lb > 0) return `+${lb} lb`;
+  return reps > 0 ? `+${plural(reps, 'rep')}` : 'Stronger';
 }
 
 function change({ inReps, points }) {
@@ -259,6 +323,19 @@ export const sheets = {
       ${radios('Exercise', options.map(id => [`data-act="swap" data-i="${i}" data-id="${id}"`, config(state, id).name, id === exerciseId]))}<div class="pinned">${DONE}</div>`;
   },
   goal: state => `<h2>Goal</h2><p class="small muted">Changes reps and rest from your next workout. Lifts you have edited yourself stay as they are.</p>${goalRadios(state)}${DONE}`,
+  others: state => {
+    const next = nextWorkout(state.sessions, state.routine);
+    return `<h2>Do something else</h2><div class="rows">${state.routine.filter(w => w !== next && w.exercises.length).map(w => row(`data-act="start" data-id="${esc(w.id)}"`, esc(w.name), lastDone(state, w.id))).join('')}
+      <button class="row" role="checkbox" aria-checked="${state.sessions.some(isHomeToday)}" data-act="home"><span><b>I worked out at home today</b><span class="xs muted">Marks the day and grows a leaf. No sets or weights.</span></span><span>${TICK}</span></button>
+      ${row('data-act="edit-routine"', 'Edit my workouts')}</div>${DONE}`;
+  },
+  garden: state => {
+    const plants = garden(state), now = plants.at(-1), past = plants.slice(0, -1);
+    return `<h2>Your plant</h2><p class="small muted">${now.n ? `${plural(now.n, 'workout')}. ${toGo(now.n)}` : 'Finish a workout to grow the first leaf.'}</p>
+      <div class="big">${pot(now)}</div>
+      <p class="small muted">Every workout grows a leaf, at the gym or at home. Flowers open when a lift hits a new best. Days off never hurt it.</p>
+      ${past.length ? `${section('Finished plants', String(past.length))}<div class="past">${past.map(p => pot(p)).join('')}</div>` : ''}${DONE}`;
+  },
   focus: state => `<h2>Focus by muscle</h2><p class="small muted">Train some muscles differently from your goal. Starts with your next workout. Lifts you have edited yourself keep your numbers.</p>
     <div class="rows">${GROUP_NAMES.map(g => row(`data-act="focus-group" data-group="${g}"`, g, FOCUS[state.focus[g]]?.name || 'Same as goal')).join('')}</div>${DONE}`,
   focusGroup: (state, g) => `<h2>${g}</h2>${g === 'Legs' ? '<p class="small muted">Squats, lunges and deadlifts train glutes too, so they also follow Grow or Get strong on Glutes.</p>' : ''}

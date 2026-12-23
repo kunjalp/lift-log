@@ -91,7 +91,24 @@ main { max-width:32rem; margin:0 auto; padding:calc(env(safe-area-inset-top) + v
 .week .gym i { background:var(--fg); }
 .week .home i { box-shadow:inset 0 0 0 1.5px var(--fg-muted); }
 .next h2 { font-size:1.6rem; font-weight:700; letter-spacing:-.02em; line-height:1.2; margin-bottom:.5rem; }
-.next .primary { margin-top:.75rem; }
+.next .primary { margin-top:1.4rem; }
+.today { display:flex; align-items:flex-end; gap:.75rem; }
+.plan { flex:1; min-width:0; }
+.plan ul { margin:.75rem 0 0; padding:0; list-style:none; display:grid; gap:.8rem; }
+.plan li b { display:block; font-weight:600; line-height:1.3; }
+.grown { flex:none; width:min(44%, 10.5rem); }
+.grown > span { display:block; margin-top:.4rem; }
+.else { margin-top:.5rem; }
+.finished { display:flex; flex-direction:column; min-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--header) - 3rem); }
+.finished h2 { font-size:1.85rem; font-weight:700; letter-spacing:-.02em; line-height:1.2; text-align:center; }
+.finished > p { text-align:center; }
+.finished .plant { width:min(13.5rem, 32dvh); margin:1.5rem auto 0; }
+.finished .grew { margin-top:1rem; font-size:1.1rem; font-weight:600; text-wrap:balance; }
+.finished .rows { margin-top:1.5rem; border-top:1px solid var(--line); }
+.finished .best { color:var(--clay); font-weight:600; }
+.finished .primary { margin-top:auto; }
+.big { width:12rem; margin:1.25rem auto; }
+.past { display:grid; grid-template-columns:repeat(3, 1fr); gap:1rem; margin-top:1rem; }
 
 /* Workout */
 .workout nav, .workout .floor, .focused nav, .focused .floor { display:none; }
@@ -276,3 +293,39 @@ details[open] summary svg { transform:rotate(90deg); }
   .scrim { background:rgb(11 12 7 / .9); -webkit-backdrop-filter:none; backdrop-filter:none; }
 }
 @media (prefers-contrast:more) { .header, nav { background:var(--app); } nav { border-color:rgb(236 231 216 / .4); } }
+
+/* Progress overview */
+.heading { display:flex; align-items:baseline; justify-content:space-between; gap:.75rem; margin:2.1rem 0 .6rem; }
+.tabs + .heading { margin-top:1.6rem; }
+.heading h2 { font-size:1.2rem; font-weight:700; letter-spacing:-.01em; }
+.heading + .rows { border-top:1px solid var(--line); }
+.bars { display:grid; gap:.9rem; }
+.bars > div { display:grid; grid-template-columns:5.6rem minmax(0,1fr) 4rem; align-items:center; column-gap:.5rem; }
+.bars > div > :first-child { font-weight:600; }
+.bars > div > :last-child { text-align:right; }
+.bar i { display:block; min-width:.5rem; height:.9rem; border-radius:.25rem; background:var(--field); overflow:hidden; }
+.bar b { display:block; height:100%; background:var(--olive); }
+.row > .gain { color:var(--clay); font-size:1.4rem; }
+
+/* The plant */
+.plant { display:block; width:100%; height:auto; overflow:visible; stroke:none; }
+.plant .vine { fill:none; stroke:#7f8c46; stroke-width:3.6; }
+.plant .vine.back { stroke:#66713a; }
+.plant .l0 { fill:#98a350; } .plant .l1 { fill:#86934a; } .plant .l2 { fill:#a8b45f; } .plant .leaf.new { fill:#d6e08c; }
+.plant .vein { fill:none; stroke:#14160e; stroke-opacity:.28; stroke-width:1.1; }
+.plant .ladder path { fill:none; stroke:#5a4a38; stroke-width:4.5; }
+.plant .ladder .rails { stroke:#6f5a42; stroke-width:5.5; }
+.plant .ladder .reached { stroke:#b08a62; }
+.plant .petals { fill:#dfa574; stroke:#dfa574; stroke-width:3; }
+.plant .heart { fill:#6b4025; }
+.plant .body { fill:#a8704a; } .plant .rim { fill:#c08759; }
+.plant .ball { fill:#2a1a0f; } .plant .shine { fill:#fff8ec; } .plant .cheek { fill:#e58f72; fill-opacity:.55; }
+.plant .ink { fill:none; stroke:#2a1a0f; stroke-width:2.8; }
+.plant .mouth { fill:#5b2a1c; }
+.plant .eyes { animation:look 9s ease-in-out infinite; }
+.plant .eye { transform-box:fill-box; transform-origin:50% 60%; animation:blink 4.6s linear infinite; }
+.plant .grow { animation:pop .7s .35s cubic-bezier(.34,1.56,.64,1) backwards; }
+.plant .happy { animation:nod 1.4s ease-in-out 3; }
+@keyframes blink { 0%, 44%, 48%, 92%, 95%, 98%, 100% { transform:scaleY(1); } 46%, 93.5%, 96.5% { transform:scaleY(.08); } }
+@keyframes look { 0%, 22%, 58%, 74%, 100% { transform:translate(0, 0); } 27%, 40% { transform:translate(-5px, -1px); } 45%, 54% { transform:translate(5px, -1px); } 79%, 92% { transform:translate(0, -4px); } }
+@keyframes nod { 50% { transform:translateY(-3px); } }

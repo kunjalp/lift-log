@@ -9,6 +9,7 @@ Each set is compared with the same set last time.
 - Below range with 0 left: drop one jump.
 - Three or more reps outside the range, as after changing goal or focus: estimate a weight that fits, two reps spare, rounded down.
 - Warm-up sets repeat unchanged.
+- The same set at its limit three times in a row: drop about 10%, then build back up.
 - 14+ days since that exercise: about 10% lighter. 42+ days: about 20% lighter.
 
 ## For other people
@@ -31,6 +32,9 @@ Codemagic builds it from `codemagic.yaml` and uploads to TestFlight. Data in the
 `logic.js` holds the rules, `catalog.js` the exercise list and goals, `screens.js` the markup, `app.js` the actions, `db.js` the storage.
 
 `sheet.js` is the bottom sheet, `chart.js` the progress graph, `reorder.js` dragging rows.
+
+## The plant
+`plant.js` draws it, `grow` in `logic.js` decides it from the saved sessions, so nothing extra is stored. One leaf per finished workout (gym or home), a rung every 4, 40 to the top, then a new plant. At most one flower per rung, for a new best. It grows only from workouts, never from opening the app, and it never wilts.
 
 ## Progress graph
 One lift at a time. Each point is the best working set of a day as an estimated one-rep max (Epley: weight × (1 + reps / 30)). Warm-ups are left out. Bodyweight lifts show best reps instead.
