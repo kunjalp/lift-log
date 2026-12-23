@@ -1,4 +1,5 @@
-import { planExercise } from './logic.js';
+import { planExercise, progressOf } from './logic.js';
+import { drawChart } from './chart.js';
 import * as db from './db.js';
 import * as ui from './screens.js';
 import { GOALS, STARTER } from './catalog.js';
@@ -6,7 +7,7 @@ import { openSheet, closeSheet } from './sheet.js';
 
 const $ = selector => document.querySelector(selector);
 const view = $('#view');
-const state = { routine: [], goal: null, setup: null, page: null, editing: null, tab: 'train', inWorkout: false, asking: null, sessions: [], photos: [], overrides: {}, draft: null, pose: 'Back', compare: [], popped: null, textSize: 'default' };
+const state = { routine: [], goal: null, setup: null, page: null, editing: null, tab: 'train', view: 'lifts', lift: null, inWorkout: false, asking: null, sessions: [], photos: [], overrides: {}, draft: null, pose: 'Back', compare: [], popped: null, textSize: 'default' };
 try { if (ui.TEXT_SIZES[localStorage.getItem('text-size')]) state.textSize = localStorage.getItem('text-size'); } catch { /* storage blocked: default size */ }
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -39,7 +40,7 @@ function render() {
   view.innerHTML = state.editing ? ui.editWorkout(state)
     : state.page === 'routine' || state.setup === 'routine' ? ui.routine(state)
     : state.setup ? ui.setup[state.setup](state)
-    : lifting ? ui.workout(state) : { train: ui.home, history: ui.history, photos: ui.photos, settings: ui.settings }[state.tab](state);
+    : lifting ? ui.workout(state) : { train: ui.home, history: ui.history, progress: ui.progressTab, settings: ui.settings }[state.tab](state);
   $('#dock').innerHTML = lifting ? ui.dock(state) : '';
   document.querySelectorAll('nav button').forEach((b, i) => {
     const on = b.dataset.tab === state.tab;
@@ -51,8 +52,20 @@ function render() {
   if (lifting) document.body.style.setProperty('--clear', `${$('#dock').offsetHeight + 12}px`);
   else document.body.style.removeProperty('--clear');
   state.popped = null;
+  showChart();
   tick();
 }
+
+function showChart() {
+  if (!$('#reading')) return;
+  const cfg = ui.config(state, ui.shownLift(state));
+  const { points, inReps } = progressOf(state.sessions, cfg);
+  const onPick = p => { $('#reading').textContent = p.value; $('#reading-set').textContent = ui.readingSet(p); };
+  if (!$('#chart')) return onPick(points[0]);
+  drawChart($('#chart'), points, { label: `${cfg.name}, ${inReps ? 'best reps' : 'estimated strength'} over ${points.length} days. The table below has every value.`, format: ui.short, onPick });
+}
+let width = innerWidth;
+addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidth; showChart(); } });
 
 // Times come from saved timestamps, so they stay right after the phone sleeps.
 function tick() {
@@ -282,7 +295,11 @@ const actions = {
   discard: endWorkout,
   async undo() { const run = undo; hideToast(); await run?.(); },
   async delete({ store, id }) { await db.remove(store, id); state[store] = state[store].filter(x => x.id !== id); state.compare = []; render(); },
-  pose({ pose }) { state.pose = pose; state.compare = []; render(); },
+  view({ id }) { state.view = id; render(); },
+  'pick-lift': () => openSheet(ui.sheets.lift(state)),
+  'set-lift'({ id }) { state.lift = id; closeSheet(); render(); },
+  'pick-pose': () => openSheet(ui.sheets.pose(state)),
+  pose({ pose }) { state.pose = pose; state.compare = []; closeSheet(); render(); },
   'add-photo': () => openSheet(ui.sheets.photo(state.pose)),
   export: exportBackup,
   'ask-restore': () => openSheet(ui.sheets.restore()),

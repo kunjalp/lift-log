@@ -23,7 +23,10 @@ On iPhone: open the site in Safari, Share, Add to Home Screen. Do this **before*
 ## Layout
 `logic.js` holds the rules, `catalog.js` the exercise list and goals, `screens.js` the markup, `app.js` the actions, `db.js` the storage.
 
-`sheet.js` is the bottom sheet.
+`sheet.js` is the bottom sheet, `chart.js` the progress graph.
+
+## Progress graph
+One lift at a time. Each point is the best working set of a day as an estimated one-rep max (Epley: weight × (1 + reps / 30)). Warm-ups are left out. Bodyweight lifts show best reps instead.
 
 ## UI rules
 Taken from Sammy's Palate (`ucsc_dining_tracker`, see its CLAUDE.md), with different colors.
@@ -31,7 +34,7 @@ Taken from Sammy's Palate (`ucsc_dining_tracker`, see its CLAUDE.md), with diffe
 - Plain rows on the page, split by hairlines. No cards, no boxes inside boxes.
 - Olive marks the main action, the selected state and finished sets. Clay means a weight goes up today.
 - Radii: controls 0.5rem, sheet buttons 0.75rem, sheets and toasts 1rem. Fully round only for the tab bar, dots and the sheet handle.
-- Plus Jakarta Sans everywhere. The serif is only for the rest timer.
+- Plus Jakarta Sans everywhere. The serif is only for big numbers: the rest timer and the progress reading.
 - Sizes in rem so the Text size setting scales them. Inputs never go under 16px. Tap targets are at least 44px.
 - Deletes use "Tap again to delete" or an undo toast. Empty screens are one muted line.
 - Respect Reduce Motion, Reduce Transparency and Increase Contrast.

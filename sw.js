@@ -1,6 +1,6 @@
 // Network first so updates arrive; cache so it opens with no signal in the gym.
-const CACHE = 'lift-log-v4';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'screens.js', 'logic.js', 'catalog.js', 'db.js', 'sheet.js', 'fonts/plus-jakarta-sans.woff2', 'fonts/source-serif-4.woff2', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-512.png'];
+const CACHE = 'lift-log-v5';
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'screens.js', 'logic.js', 'catalog.js', 'chart.js', 'db.js', 'sheet.js', 'fonts/plus-jakarta-sans.woff2', 'fonts/source-serif-4.woff2', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

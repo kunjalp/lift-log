@@ -1,11 +1,15 @@
 // Markup only. Everything here returns a string and changes nothing.
-import { planExercise, nextWorkout, goalLine } from './logic.js';
+import { planExercise, nextWorkout, goalLine, progressOf } from './logic.js';
 import { EXERCISES, GROUPS, GOALS, exerciseConfig } from './catalog.js';
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const localDay = date => date.toLocaleDateString('en-CA');
 export const today = () => localDay(new Date());
-export const nice = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+const shown = (d, extra) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...extra });
+const thisYear = d => d.slice(0, 4) === today().slice(0, 4);
+// The year appears only when it is not this one.
+export const nice = d => shown(d, thisYear(d) ? { weekday: 'short' } : { year: 'numeric' });
+export const short = d => shown(d, thisYear(d) ? {} : { year: 'numeric' });
 export const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 export const workoutById = (state, id) => state.routine.find(w => w.id === id);
 export const config = (state, id) => exerciseConfig(id, state.goal, state.overrides[id]);
@@ -23,7 +27,7 @@ const CHEVRON = icon('M9 6l6 6-6 6');
 const section = (title, note = '') => `<div class="section"><h2>${title}</h2><span>${note}</span></div>`;
 const row = (attrs, label, note = '') => `<button class="row" ${attrs}><span>${label}</span><span>${note}${CHEVRON}</span></button>`;
 
-export const TITLES = { train: 'Lift Log', history: 'History', photos: 'Photos', settings: 'Settings' };
+export const TITLES = { train: 'Lift Log', history: 'History', progress: 'Progress', settings: 'Settings' };
 const BACK = icon('M15 6l-6 6 6 6');
 export function header(state, lifting) {
   if (state.editing) return `<div><button class="back" data-act="leave-workout" aria-label="Back to workouts">${BACK}</button><h1>Edit workout</h1></div>`;
@@ -136,10 +140,44 @@ export function history(state) {
   }).join('')}</div>`;
 }
 
-export function photos(state) {
+// Exercises with at least one working set, most-trained first.
+export function trackedLifts(state) {
+  return EXERCISES.map(e => ({ id: e.id, name: e.name, days: progressOf(state.sessions, config(state, e.id)).points.length }))
+    .filter(e => e.days).sort((a, b) => b.days - a.days);
+}
+export const shownLift = state => { const all = trackedLifts(state); return (all.find(e => e.id === state.lift) || all[0])?.id; };
+const chooser = (act, label) => `<button class="chooser" data-act="${act}" aria-haspopup="dialog"><h2>${label}</h2>${icon('M6 9l6 6 6-6')}</button>`;
+
+export function progressTab(state) {
+  return `<div class="tabs">${[['lifts', 'Lifts'], ['photos', 'Photos']].map(([id, label]) => `<button data-act="view" data-id="${id}" class="${id === state.view ? 'on' : ''}" aria-pressed="${id === state.view}">${label}</button>`).join('')}</div>
+    ${state.view === 'lifts' ? lifts(state) : photos(state)}`;
+}
+
+function change({ inReps, points }) {
+  const [first, last] = [points[0], points.at(-1)];
+  const diff = last.value - first.value;
+  const unit = inReps ? (Math.abs(diff) === 1 ? 'rep' : 'reps') : 'lb';
+  return diff ? `${diff > 0 ? 'Up' : 'Down'} ${Math.abs(diff)} ${unit} since ${nice(first.date)}` : `Same as ${nice(first.date)}`;
+}
+
+function lifts(state) {
+  const id = shownLift(state);
+  if (!id) return empty('No lifts to show yet. Finish a workout and your progress starts here.');
+  const data = progressOf(state.sessions, config(state, id));
+  const several = data.points.length > 1;
+  return `${chooser('pick-lift', config(state, id).name)}
+    <p class="reading"><span class="numeral" id="reading">${data.points.at(-1).value}</span> <span class="muted">${data.inReps ? 'reps, best set' : 'lb estimated strength'}</span></p>
+    <p class="small muted num" id="reading-set"></p>
+    ${several ? `<div id="chart"></div><p class="small">${change(data)}</p>` : '<p class="small note">Do this lift on one more day and your line starts.</p>'}
+    ${data.inReps ? '' : '<p class="small muted note">An estimate of the most you could lift once, from your best set that day. It is rough when the set is over 12 reps.</p>'}
+    ${section('Every day', data.inReps ? 'Best set' : 'Best set, estimate')}<div class="rows">${[...data.points].reverse().map(p => `<div class="row"><span>${nice(p.date)}</span><span class="num">${lifted(p)}${data.inReps ? '' : `<b class="est">${p.value}</b>`}</span></div>`).join('')}</div>`;
+}
+export const readingSet = p => `${lifted(p)} on ${nice(p.date)}`;
+
+function photos(state) {
   const list = state.photos.filter(p => p.pose === state.pose).sort((a, b) => a.date.localeCompare(b.date));
   const pick = side => list.find(p => p.id === state.compare[side]) || (side ? list.at(-1) : list[0]);
-  return `<div class="photos"><div class="tabs">${['Back', 'Side', 'Front'].map(p => `<button data-act="pose" data-pose="${p}" class="${p === state.pose ? 'on' : ''}" aria-pressed="${p === state.pose}">${p}</button>`).join('')}</div>
+  return `<div class="photos">${chooser('pick-pose', `${state.pose} photos`)}
     ${list.length ? `<div class="pair">${[0, 1].map(side => { const p = pick(side); return `<div>
         <select data-compare="${side}" aria-label="${side ? 'After' : 'Before'} photo">${list.map(x => `<option value="${esc(x.id)}" ${x.id === p.id ? 'selected' : ''}>${nice(x.date)}</option>`).join('')}</select>
         <img src="${esc(p.data)}" alt="${esc(p.pose)} photo from ${nice(p.date)}"><p class="xs muted num">${p.hips ? `Hips ${esc(p.hips)} in` : ''}</p>
@@ -194,6 +232,8 @@ export function editWorkout(state) {
 const DONE = '<button class="primary" data-act="close">Done</button>';
 const radios = (label, items) => `<div class="rows" role="radiogroup" aria-label="${label}">${items.map(([attrs, text, on]) => `<button class="row" role="radio" aria-checked="${on}" ${attrs}><span>${text}</span><span>${on ? TICK : ''}</span></button>`).join('')}</div>`;
 export const sheets = {
+  lift: state => `<h2>Choose a lift</h2>${radios('Lift', trackedLifts(state).map(e => [`data-act="set-lift" data-id="${e.id}"`, `<b>${e.name}</b><span class="xs muted">${plural(e.days, 'day')}</span>`, e.id === shownLift(state)]))}<div class="pinned">${DONE}</div>`,
+  pose: state => `<h2>Photo angle</h2>${radios('Photo angle', ['Back', 'Side', 'Front'].map(p => [`data-act="pose" data-pose="${p}"`, p, p === state.pose]))}${DONE}`,
   set: (i, j, s) => `<h2>${s.warmup ? 'Warm-up set' : 'Working set'}</h2><p class="small muted">Warm-ups stay the same each time. Working sets are the ones that go up.</p>
     ${radios('Kind of set', [[`data-act="set-kind" data-i="${i}" data-j="${j}" data-warmup=""`, 'Working set', !s.warmup], [`data-act="set-kind" data-i="${i}" data-j="${j}" data-warmup="1"`, 'Warm-up set', s.warmup]])}
     <button class="quiet" data-act="remove-set" data-i="${i}" data-j="${j}">Remove set</button>${DONE}`,

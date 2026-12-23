@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { goalLine, suggestSet, planExercise, nextWorkout } from '../logic.js';
+import { goalLine, suggestSet, planExercise, nextWorkout, estimatedMax, progressOf } from '../logic.js';
+import { niceTicks } from '../chart.js';
 import { EXERCISES, GOALS, STARTER, exerciseConfig } from '../catalog.js';
 
 const hip = exerciseConfig('hip-thrust', 'muscle', STARTER.overrides['hip-thrust']);
@@ -75,3 +76,22 @@ test('bodyweight lifts progress by reps', () => {
   assert.deepEqual([suggestSet(set(0, 4, 0), push).weight, suggestSet(set(0, 4, 0), push).kind], [0, 'hold']);
 });
 test('no workouts yet', () => assert.equal(nextWorkout([], []), null));
+test('strength graph: best working set per day, warm-ups left out', () => {
+  assert.ok(estimatedMax(185, 10) > estimatedMax(185, 8));
+  assert.equal(estimatedMax(185, 1), 185);
+  const log = (date, sets, at) => gym(date, 'glute1', [{ exerciseId: 'hip-thrust', sets }], at);
+  const { inReps, points } = progressOf([
+    log('2026-12-08', [set(75, 10, 4, true), set(185, 10, 1)]),
+    log('2026-12-01', [set(300, 10, 4, true), set(155, 10, 1), set(185, 8, 0)]),
+    log('2026-12-08', [set(100, 5, 1)], 2),
+  ], hip);
+  assert.equal(inReps, false);
+  assert.deepEqual(points, [{ date: '2026-12-01', value: 234, weight: 185, reps: 8 }, { date: '2026-12-08', value: 247, weight: 185, reps: 10 }]);
+});
+test('strength graph: bodyweight lifts count reps', () => {
+  const { inReps, points } = progressOf([gym('2026-12-01', 'x', [{ exerciseId: 'push-up', sets: [set(0, 12, 1), set(0, 9, 0)] }])], exerciseConfig('push-up', 'muscle'));
+  assert.deepEqual([inReps, points[0].value], [true, 12]);
+});
+test('axis ticks cover the data', () => {
+  for (const [a, b] of [[234, 247], [10, 10], [5, 400], [12, 13]]) { const t = niceTicks(a, b); assert.ok(t[0] <= a && t.at(-1) >= b && t.length >= 2 && t.length <= 6, `${a} ${b} ${t}`); }
+});

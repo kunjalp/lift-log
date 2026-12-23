@@ -77,3 +77,23 @@ export function nextWorkout(sessions, routine) {
   const ready = routine.filter(w => w.exercises.length);
   return ready.length ? ready.reduce((best, w) => (lastDone(w.id) < lastDone(best.id) ? w : best)) : null;
 }
+
+// Most you could lift once, estimated from one set (Epley). Rough above about 12 reps.
+export const estimatedMax = (weight, reps) => (reps <= 1 ? weight : weight * (1 + reps / 30));
+
+// Best working set of each day, oldest first. Lifts without weight are measured in reps.
+export function progressOf(sessions, cfg) {
+  const days = new Map();
+  for (const { date, sets } of entriesFor(sessions, cfg.id).reverse()) {
+    const working = sets.filter(s => !s.warmup && s.reps > 0);
+    if (working.length) days.set(date, [...(days.get(date) || []), ...working]);
+  }
+  const all = [...days.values()].flat();
+  const inReps = Boolean(cfg.bodyweight) || all.every(s => !s.weight);
+  const score = s => (inReps ? s.reps : estimatedMax(s.weight, s.reps));
+  const points = [...days].map(([date, sets]) => {
+    const best = sets.reduce((a, b) => (score(b) > score(a) ? b : a));
+    return { date, value: Math.round(score(best)), weight: best.weight, reps: best.reps };
+  });
+  return { inReps, points };
+}

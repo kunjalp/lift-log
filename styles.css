@@ -12,6 +12,7 @@
   --fg-muted:#aeaa94;       /* dry grass */
   --olive:#b4bf6a;          /* the main action, the selected state, finished sets */
   --on-olive:#14160e;
+  --line-olive:#98a350;     /* the graph line: olive, a step deeper */
   --clay:#dfa574;           /* a weight that goes up today */
   --danger:#f0927c;
   --line:rgb(236 231 216 / .1);
@@ -197,6 +198,22 @@ details[open] summary svg { transform:rotate(90deg); }
 .tabs { display:flex; gap:1.5rem; margin-bottom:1rem; border-bottom:1px solid var(--line); }
 .tabs button { min-height:44px; font-weight:600; color:var(--fg-muted); border-bottom:2px solid transparent; }
 .tabs button.on { color:var(--fg); border-color:var(--fg); }
+.chooser { display:flex; align-items:center; gap:.35rem; min-height:44px; }
+.chooser h2 { font-size:1.1rem; font-weight:600; text-align:left; }
+.chooser svg { width:16px; height:16px; color:var(--fg-muted); }
+.reading { margin-top:.35rem; }
+.reading .numeral { font-size:2.6rem; line-height:1.1; }
+#chart { margin:1rem 0 .75rem; }
+.chart { display:block; width:auto; height:auto; overflow:visible; stroke:none; touch-action:pan-y; cursor:crosshair; }
+.chart text { fill:var(--fg-muted); font-size:.75rem; font-variant-numeric:tabular-nums; }
+.chart .grid { stroke:var(--line); stroke-width:1; }
+.chart .cross { stroke:var(--fg-muted); stroke-width:1; }
+.chart .line { stroke:var(--line-olive); stroke-width:2; }
+.chart .dot { fill:var(--line-olive); stroke:var(--app); stroke-width:2; }
+.chart:focus-visible { outline:none; }
+.chart:focus-visible .picked { stroke:var(--olive); }
+.chart .picked { fill:var(--fg); stroke:var(--app); stroke-width:2; }
+.row .est { min-width:3rem; color:var(--fg); }
 .pair { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; }
 .pair img { display:block; width:100%; aspect-ratio:3/4; object-fit:cover; border-radius:.5rem; background:var(--surface-2); }
 .pair select { width:100%; height:44px; margin-bottom:.35rem; border:0; background:none; color:var(--fg); font-size:max(16px, 1rem); font-weight:600; }
