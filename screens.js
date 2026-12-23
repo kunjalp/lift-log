@@ -2,7 +2,7 @@
 import { planExercise, nextWorkout, goalLine, progressOf } from './logic.js';
 import { GROUP_NAMES, KINDS, GOALS, allExercises, offered, exerciseConfig } from './catalog.js';
 
-export const VERSION = 10; // shown in Settings; bump together with CACHE in sw.js
+export const VERSION = 11; // shown in Settings; bump together with CACHE in sw.js
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const localDay = date => date.toLocaleDateString('en-CA');
@@ -84,19 +84,20 @@ export function home(state) {
 }
 
 function setRow(state, entry, i, s, j) {
-  const previous = s.last ? lifted(s.last) : '–';
-  const effort = s.warmup ? 'Warm-up' : s.left === null || s.left === undefined || s.left === '' ? 'Reps left?' : `${s.left >= 4 ? '4+' : esc(s.left)} left`;
-  const middle = s.done
-    ? `<button class="prev" ${s.warmup ? 'disabled' : `data-act="ask" data-i="${i}" data-j="${j}"`}>${effort}</button>`
-    : `<button class="prev" ${s.last ? `data-act="copy" data-i="${i}" data-j="${j}" aria-label="Use last time: ${previous}"` : 'disabled'}>${previous}</button>`;
+  const at = `data-i="${i}" data-j="${j}"`;
+  const current = j === entry.sets.findIndex(x => !x.done);
   const number = entry.sets.slice(0, j + 1).filter(x => !x.warmup).length;
+  const label = s.warmup ? 'warm-up set' : `set ${number}`;
+  const asked = !(s.left === null || s.left === undefined || s.left === '');
   const hint = j ? esc(entry.sets[j - 1].weight) : '';
-  return `<div class="cols ${s.done ? 'done' : ''}">
-    <button class="no ${s.warmup ? 'w' : ''}" data-act="set-menu" data-i="${i}" data-j="${j}" aria-label="Options for ${s.warmup ? 'warm-up set' : `set ${number}`}">${s.warmup ? 'W' : number}</button>
-    ${middle}
-    <input class="${s.kind === 'up' ? 'up' : ''}" type="number" inputmode="decimal" min="0" step="any" data-i="${i}" data-j="${j}" data-f="weight" value="${esc(s.weight)}" placeholder="${hint}" aria-label="Weight in pounds">
-    <input type="number" inputmode="numeric" min="0" step="1" data-i="${i}" data-j="${j}" data-f="reps" value="${esc(s.reps)}" aria-label="Reps">
-    <button class="check ${state.popped === `${i}-${j}` ? 'pop' : ''}" data-act="done" data-i="${i}" data-j="${j}" aria-label="${s.done ? 'Undo set' : 'Finish set'}" aria-pressed="${s.done}">${TICK}</button></div>`;
+  const reps = `<label class="cell"><input type="number" inputmode="numeric" min="0" step="1" ${at} data-f="reps" value="${esc(s.reps)}" aria-label="Reps, ${label}"><small>reps</small></label>`;
+  return `<div class="set ${s.done ? 'done' : current ? 'current' : ''}">
+    <button class="no ${s.warmup ? 'w' : ''}" data-act="set-menu" ${at} aria-label="Options for ${label}">${s.warmup ? 'W' : number}</button>
+    <div class="field"><label class="cell"><input class="${s.kind === 'up' && !s.done ? 'up' : ''}" type="number" inputmode="decimal" min="0" step="any" ${at} data-f="weight" value="${esc(s.weight)}" placeholder="${hint || 'Enter'}" aria-label="Weight in pounds, ${label}"><small>lb</small></label>
+      ${current ? `<div class="stepper"><button data-act="step-reps" ${at} data-n="-1" aria-label="One rep fewer">${icon('M6 12h12')}</button>${reps}<button data-act="step-reps" ${at} data-n="1" aria-label="One rep more">${icon('M12 6v12M6 12h12')}</button></div>` : reps}
+      ${s.done && !s.warmup ? `<button class="cell left" data-act="ask" ${at} aria-label="Change reps left, ${label}"><b>${asked ? (s.left >= 4 ? '4+' : esc(s.left)) : '?'}</b><small>left</small></button>` : ''}</div>
+    <button class="check ${state.popped === `${i}-${j}` ? 'pop' : ''}" data-act="done" ${at} aria-label="${s.done ? 'Undo' : 'Finish'} ${label}" aria-pressed="${s.done}">${TICK}</button>
+    ${s.last && !s.done ? `<p class="last xs muted num">Last time ${lifted(s.last)}</p>` : ''}</div>`;
 }
 
 export function workout(state) {
@@ -112,7 +113,6 @@ export function workout(state) {
       return `<section class="lift open" id="open"><div class="band"><h2>${cfg.name}</h2>
           <button data-act="ex-menu" data-i="${i}" aria-label="Swap or edit ${cfg.name}">${icon('M5 12h.01M12 12h.01M19 12h.01')}</button></div>
         <p class="goal">${goalLine(entry.sets)}</p>
-        <div class="cols heads"><span>Set</span><span>Last time</span><span>lb</span><span>Reps</span><span></span></div>
         ${entry.sets.map((s, j) => setRow(state, entry, i, s, j)).join('')}
         <button class="add quiet" data-act="add-set" data-i="${i}">Add set</button></section>`;
     }).join('')}
@@ -278,7 +278,7 @@ export const sheets = {
   textSize: current => `<h2>Text size</h2>${radios('Text size', Object.entries(TEXT_SIZES).map(([id, [label]]) => [`data-act="set-text-size" data-id="${id}"`, label, id === current]))}${DONE}`,
   finish: n => `<h2>Finish now?</h2><p class="small muted">${n === 1 ? '1 set is not ticked and will' : `${n} sets are not ticked and will`} not be saved.</p>
     <button class="primary" data-act="save">Finish workout</button><button class="quiet center" data-act="close">Keep going</button>`,
-  photo: pose => `<h2>Add ${pose.toLowerCase()} photo</h2><div class="rows"><label class="row"><span>Hips, inches (optional)</span><input id="hips" type="number" inputmode="decimal" step="0.25" min="0"></label></div>
+  photo: pose => `<h2>Add ${pose.toLowerCase()} photo</h2><div class="rows"><label class="row"><span>Hips, inches (optional)</span><input id="hips" type="number" inputmode="decimal" step="0.25" min="0" placeholder="Add"></label></div>
     <label class="primary file press">Choose photo<input id="file" type="file" accept="image/*"></label>`,
   restore: () => `<h2>Restore a backup</h2><p class="small muted">This replaces every workout and photo on this phone with what is in the file.</p>
     <label class="primary file press">Choose backup file<input id="restore" type="file" accept="application/json,.json"></label>`,

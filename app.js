@@ -173,7 +173,14 @@ const actions = {
     render();
   },
   async open({ i }) { state.draft.open = Number(i); state.asking = null; await saveDraft(); render(); showOpen(); },
-  copy({ i, j }) { const s = state.draft.entries[i].sets[j]; Object.assign(s, { weight: s.last.weight, reps: s.last.reps }); return true; },
+  // Changes the number in place, so quick taps never wait for a redraw.
+  'step-reps'({ i, j, n }) {
+    const s = state.draft.entries[i].sets[j];
+    s.reps = Math.min(Math.max((number(s.reps) ?? 0) + Number(n), 0), 99);
+    view.querySelector(`input[data-i="${i}"][data-j="${j}"][data-f="reps"]`).value = s.reps;
+    tapFeedback();
+    saveDraft();
+  },
   async done({ i, j }) {
     const entry = state.draft.entries[i];
     const s = entry.sets[j];
@@ -411,7 +418,7 @@ view.addEventListener('input', e => {
   if (!f) return;
   state.draft.entries[i].sets[j][f] = e.target.value;
   const next = f === 'weight' && view.querySelector(`input[data-i="${i}"][data-j="${Number(j) + 1}"][data-f="weight"]`);
-  if (next) next.placeholder = e.target.value;
+  if (next) next.placeholder = e.target.value || 'Enter';
   saveDraft();
 });
 
