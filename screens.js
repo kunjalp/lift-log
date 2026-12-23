@@ -180,8 +180,8 @@ function photos(state) {
   const list = state.photos.filter(p => p.pose === state.pose).sort((a, b) => a.date.localeCompare(b.date));
   const pick = side => list.find(p => p.id === state.compare[side]) || (side ? list.at(-1) : list[0]);
   return `<div class="photos">${chooser('pick-pose', `${state.pose} photos`)}
-    ${list.length ? `<div class="pair">${[0, 1].map(side => { const p = pick(side); return `<div>
-        <select data-compare="${side}" aria-label="${side ? 'After' : 'Before'} photo">${list.map(x => `<option value="${esc(x.id)}" ${x.id === p.id ? 'selected' : ''}>${nice(x.date)}</option>`).join('')}</select>
+    ${list.length ? `<div class="pair ${list.length === 1 ? 'single' : ''}">${(list.length === 1 ? [0] : [0, 1]).map(side => { const p = pick(side); return `<div>
+        ${list.length === 1 ? `<p class="small">${nice(p.date)}</p>` : `<select data-compare="${side}" aria-label="${side ? 'After' : 'Before'} photo">${list.map(x => `<option value="${esc(x.id)}" ${x.id === p.id ? 'selected' : ''}>${nice(x.date)}</option>`).join('')}</select>`}
         <img src="${esc(p.data)}" alt="${esc(p.pose)} photo from ${nice(p.date)}"><p class="xs muted num">${p.hips ? `Hips ${esc(p.hips)} in` : ''}</p>
         <button class="quiet" data-act="delete" data-store="photos" data-id="${esc(p.id)}" data-confirm="Tap again to delete">Delete photo</button></div>`; }).join('')}</div>`
       : empty(`No ${state.pose.toLowerCase()} photos yet. Use the same spot, light and distance each time so the change you see is real. Photos stay on this phone.`)}
@@ -278,7 +278,8 @@ export const sheets = {
   textSize: current => `<h2>Text size</h2>${radios('Text size', Object.entries(TEXT_SIZES).map(([id, [label]]) => [`data-act="set-text-size" data-id="${id}"`, label, id === current]))}${DONE}`,
   finish: n => `<h2>Finish now?</h2><p class="small muted">${n === 1 ? '1 set is not ticked and will' : `${n} sets are not ticked and will`} not be saved.</p>
     <button class="primary" data-act="save">Finish workout</button><button class="quiet center" data-act="close">Keep going</button>`,
-  photo: pose => `<h2>Add ${pose.toLowerCase()} photo</h2><div class="rows"><label class="row"><span>Hips, inches (optional)</span><input id="hips" type="number" inputmode="decimal" step="0.25" min="0" placeholder="Add"></label></div>
+  photo: pose => `<h2>Add ${pose.toLowerCase()} photo</h2><div class="rows"><label class="row"><span>Date taken</span><input id="taken" type="date" value="${today()}" max="${today()}"></label>
+    <label class="row"><span>Hips, inches (optional)</span><input id="hips" type="number" inputmode="decimal" step="0.25" min="0" placeholder="Add"></label></div>
     <label class="primary file press">Choose photo<input id="file" type="file" accept="image/*"></label>`,
   restore: () => `<h2>Restore a backup</h2><p class="small muted">This replaces every workout and photo on this phone with what is in the file.</p>
     <label class="primary file press">Choose backup file<input id="restore" type="file" accept="application/json,.json"></label>`,

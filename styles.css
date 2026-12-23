@@ -246,10 +246,14 @@ details[open] summary svg { transform:rotate(90deg); }
 .chart .picked { fill:var(--fg); stroke:var(--app); stroke-width:2; }
 .row .est { min-width:3rem; color:var(--fg); }
 .pair { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; }
+.pair.single { grid-template-columns:minmax(0,1fr); max-width:14rem; margin:.75rem auto 0; }
 .pair img { display:block; width:100%; aspect-ratio:3/4; object-fit:cover; border-radius:.5rem; background:var(--surface-2); }
 .pair select { width:100%; height:44px; margin-bottom:.35rem; border:0; background:none; color:var(--fg); font-size:max(16px, 1rem); font-weight:600; }
 .pair option { background:var(--surface-2); }
 .pair p { min-height:1.2rem; margin-top:.4rem; }
+#taken { width:10.5rem; height:44px; padding:0 .75rem; border:0; border-radius:.5rem; background:var(--field); color:var(--fg); color-scheme:dark; font-family:inherit; font-size:max(16px, 1rem); font-weight:600; appearance:none; -webkit-appearance:none; }
+#taken::-webkit-date-and-time-value { text-align:center; }
+.pair.single .small { margin:0 0 .35rem; }
 .photos .primary { margin-top:1rem; }
 
 /* Toast */

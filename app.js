@@ -442,8 +442,10 @@ document.addEventListener('change', async e => {
     state.compare[t.dataset.compare] = t.value;
     render();
   } else if (t.id === 'file' && t.files[0]) {
+    const date = $('#taken').value;
+    if (!date || date > ui.today()) { t.value = ''; return fail('Pick the date the photo was taken'); }
     try {
-      const photo = { id: uid(), date: ui.today(), pose: state.pose, hips: number($('#hips').value), data: await shrink(t.files[0]) };
+      const photo = { id: uid(), date, pose: state.pose, hips: number($('#hips').value), data: await shrink(t.files[0]) };
       await db.put('photos', photo);
       state.photos.push(photo);
       state.compare = [];
