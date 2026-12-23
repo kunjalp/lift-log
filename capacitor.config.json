@@ -1,6 +1,6 @@
 {
-  "appId": "com.kunjalpurohit.liftlog",
-  "appName": "Lift Log",
+  "appId": "com.kunjalpurohit.rung",
+  "appName": "Rung",
   "webDir": "www",
   "ios": { "contentInset": "never", "backgroundColor": "#14160e" }
 }

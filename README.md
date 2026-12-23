@@ -1,4 +1,4 @@
-# Lift Log
+# Rung
 
 A phone web app for tracking lifts set by set. No accounts, no AI, no server: data stays on the device.
 

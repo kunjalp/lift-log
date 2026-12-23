@@ -27,11 +27,11 @@ const CHEVRON = icon('M9 6l6 6-6 6');
 const section = (title, note = '') => `<div class="section"><h2>${title}</h2><span>${note}</span></div>`;
 const row = (attrs, label, note = '') => `<button class="row" ${attrs}><span>${label}</span><span>${note}${CHEVRON}</span></button>`;
 
-export const TITLES = { train: 'Lift Log', history: 'History', progress: 'Progress', settings: 'Settings' };
+export const TITLES = { train: 'Rung', history: 'History', progress: 'Progress', settings: 'Settings' };
 const BACK = icon('M15 6l-6 6 6 6');
 export function header(state, lifting) {
   if (state.editing) return `<div><button class="back" data-act="leave-workout" aria-label="Back to workouts">${BACK}</button><h1>Edit workout</h1></div>`;
-  if (state.setup) return `<div>${state.setup === 'routine' ? `<button class="back" data-act="setup" data-step="goal" aria-label="Back to goal">${BACK}</button>` : ''}<h1>Lift Log</h1></div>`;
+  if (state.setup) return `<div>${state.setup === 'routine' ? `<button class="back" data-act="setup" data-step="goal" aria-label="Back to goal">${BACK}</button>` : ''}<h1>Rung</h1></div>`;
   if (state.page === 'routine') return `<div><button class="back" data-act="leave-routine" aria-label="Back">${BACK}</button><h1>My workouts</h1></div>`;
   if (!lifting) return `<div><h1>${TITLES[state.tab]}</h1></div>`;
   const p = progress(state.draft);
@@ -199,7 +199,7 @@ export function settings(state) {
 /* First-time setup */
 export const setup = {
   install: () => `<div class="lead"><h2>Add it to your Home Screen first</h2><p class="muted">Your workouts are saved on this phone, inside the Home Screen app. Anything you log in the browser will not move over.</p></div>
-    <ol class="rows steps"><li>Tap the Share button</li><li>Choose Add to Home Screen</li><li>Open Lift Log from the new icon</li></ol>
+    <ol class="rows steps"><li>Tap the Share button</li><li>Choose Add to Home Screen</li><li>Open Rung from the new icon</li></ol>
     <button class="quiet center" data-act="setup" data-step="goal">Use it in the browser anyway</button>`,
   goal: state => `<div class="lead"><h2>What are you training for?</h2><p class="muted">This sets your reps and rest. You can change it later.</p></div>
     ${goalRadios(state)}
@@ -214,7 +214,7 @@ export function routine(state) {
   const first = state.setup;
   return `${first ? '<div class="lead"><h2>Add your workouts</h2><p class="muted">Make one for each kind of gym day, like Legs or Upper body.</p></div>' : ''}
     ${state.routine.length ? `<div class="rows">${state.routine.map(w => row(`data-act="edit-workout" data-id="${esc(w.id)}"`, esc(w.name), plural(w.exercises.length, 'exercise'))).join('')}</div>` : first ? '' : empty('No workouts yet.')}
-    ${first && ready ? '<button class="quiet center" data-act="add-workout">Add another workout</button><button class="primary" data-act="finish-setup">Start using Lift Log</button>'
+    ${first && ready ? '<button class="quiet center" data-act="add-workout">Add another workout</button><button class="primary" data-act="finish-setup">Start using Rung</button>'
       : '<button class="primary" data-act="add-workout">Add workout</button>'}
     ${first && !state.routine.length ? '<button class="quiet center" data-act="use-starter">Start with a 3-day glute and upper routine</button>' : ''}`;
 }

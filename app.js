@@ -123,8 +123,9 @@ async function endWorkout() {
 }
 
 async function exportBackup() {
-  const data = { app: 'lift-log', kv: { routine: state.routine, goal: state.goal, overrides: state.overrides, draft: state.draft }, sessions: state.sessions, photos: state.photos };
-  const name = `lift-log-backup-${ui.today()}.json`;
+  const data = { app: 'lift-log', // the first name; kept so older backups still open
+    kv: { routine: state.routine, goal: state.goal, overrides: state.overrides, draft: state.draft }, sessions: state.sessions, photos: state.photos };
+  const name = `rung-backup-${ui.today()}.json`;
   if (isApp) return shareFile(name, JSON.stringify(data)).catch(() => fail('The backup could not be saved'));
   const file = new File([JSON.stringify(data)], name, { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
@@ -399,7 +400,7 @@ document.addEventListener('change', async e => {
       await load();
       closeSheet();
       toast('Backup restored');
-    } catch { fail('That is not a Lift Log backup'); }
+    } catch { fail('That is not a Rung backup'); }
   }
 });
 

@@ -4,6 +4,7 @@ let opening;
 
 function open() {
   return opening ||= new Promise((resolve, reject) => {
+    // The app's first name. Renaming this would lose everyone's saved workouts.
     const req = indexedDB.open('lift-log', 1);
     req.onupgradeneeded = () => {
       req.result.createObjectStore('kv');

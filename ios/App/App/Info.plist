@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Lift Log</string>
+	<string>Rung</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -64,8 +64,8 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Lift Log uses the camera when you take a progress photo. Photos stay on this phone.</string>
+	<string>Rung uses the camera when you take a progress photo. Photos stay on this phone.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Lift Log opens your photo library when you choose a progress photo. Photos stay on this phone.</string>
+	<string>Rung opens your photo library when you choose a progress photo. Photos stay on this phone.</string>
 </dict>
 </plist>

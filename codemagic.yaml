@@ -1,6 +1,6 @@
 workflows:
   ios:
-    name: Lift Log for TestFlight
+    name: Rung for TestFlight
     max_build_duration: 60
     instance_type: mac_mini_m2
     integrations:
@@ -9,9 +9,9 @@ workflows:
       vars:
         XCODE_PROJECT: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
-        BUNDLE_ID: "com.kunjalpurohit.liftlog"
+        BUNDLE_ID: "com.kunjalpurohit.rung"
       groups:
-        - lift_log_signing # CM_CERTIFICATE, CM_CERTIFICATE_PASSWORD, CM_PROVISIONING_PROFILE
+        - rung_signing # CM_CERTIFICATE, CM_CERTIFICATE_PASSWORD, CM_PROVISIONING_PROFILE
       node: 22
       xcode: latest
     scripts:
@@ -27,7 +27,7 @@ workflows:
           keychain initialize
           PROFILES="$HOME/Library/MobileDevice/Provisioning Profiles"
           mkdir -p "$PROFILES"
-          echo "$CM_PROVISIONING_PROFILE" | base64 --decode > "$PROFILES/liftlog.mobileprovision"
+          echo "$CM_PROVISIONING_PROFILE" | base64 --decode > "$PROFILES/rung.mobileprovision"
           echo "$CM_CERTIFICATE" | base64 --decode > /tmp/certificate.p12
           keychain add-certificates --certificate /tmp/certificate.p12 --certificate-password "$CM_CERTIFICATE_PASSWORD"
           xcode-project use-profiles --project "$XCODE_PROJECT"
