@@ -1,0 +1,47 @@
+workflows:
+  ios:
+    name: Lift Log for TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: appstore_creds
+    environment:
+      vars:
+        XCODE_PROJECT: "ios/App/App.xcodeproj"
+        XCODE_SCHEME: "App"
+        BUNDLE_ID: "com.kunjalpurohit.liftlog"
+      groups:
+        - lift_log_signing # CM_CERTIFICATE, CM_CERTIFICATE_PASSWORD, CM_PROVISIONING_PROFILE
+      node: 22
+      xcode: latest
+    scripts:
+      - name: Install packages
+        script: npm ci
+      - name: Run the rule tests
+        script: npm test
+      - name: Copy the app into the iPhone project
+        script: npm run app
+      - name: Set up signing
+        script: |
+          set -e
+          keychain initialize
+          PROFILES="$HOME/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "$PROFILES"
+          echo "$CM_PROVISIONING_PROFILE" | base64 --decode > "$PROFILES/liftlog.mobileprovision"
+          echo "$CM_CERTIFICATE" | base64 --decode > /tmp/certificate.p12
+          keychain add-certificates --certificate /tmp/certificate.p12 --certificate-password "$CM_CERTIFICATE_PASSWORD"
+          xcode-project use-profiles --project "$XCODE_PROJECT"
+      - name: Set the build number
+        script: |
+          perl -pi -e "s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = $BUILD_NUMBER;/" "$XCODE_PROJECT/project.pbxproj"
+          grep CURRENT_PROJECT_VERSION "$XCODE_PROJECT/project.pbxproj"
+      - name: Build the app
+        script: xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        # Uploading is enough for internal testers. Turn this on for external ones.
+        submit_to_testflight: false

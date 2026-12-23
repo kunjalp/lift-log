@@ -17,6 +17,11 @@ Each person picks a goal (sets reps and rest) and builds workouts from the exerc
 Import the repository into Vercel with framework preset "Other" and no build command.
 On iPhone: open the site in Safari, Share, Add to Home Screen. Do this **before** logging anything.
 
+## iPhone app
+Capacitor wraps the same files. They are copied into the app, so it opens with no signal, and a change reaches the app only with a new build. `native.js` holds the few differences.
+Codemagic builds it from `codemagic.yaml` and uploads to TestFlight. Data in the app is separate from the website: move it with Save a backup and Restore a backup.
+`npm run app` refreshes `ios/` after changing Capacitor packages.
+
 ## Test
 `npm test`
 

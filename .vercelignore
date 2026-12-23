@@ -1,0 +1,9 @@
+ios/
+scripts/
+tests/
+www/
+node_modules/
+package.json
+package-lock.json
+codemagic.yaml
+capacitor.config.json

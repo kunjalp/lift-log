@@ -204,7 +204,8 @@ export const setup = {
   goal: state => `<div class="lead"><h2>What are you training for?</h2><p class="muted">This sets your reps and rest. You can change it later.</p></div>
     ${goalRadios(state)}
     <p class="small muted note">Suggestions are simple math from your last workout, not coaching. Skip a jump if your form breaks or something hurts.</p>
-    <button class="primary" data-act="setup" data-step="routine">Continue</button>`,
+    <button class="primary" data-act="setup" data-step="routine">Continue</button>
+    <button class="quiet center" data-act="ask-restore">Restore a backup</button>`,
 };
 const goalRadios = state => radios('Goal', Object.entries(GOALS).map(([id, g]) => [`data-act="set-goal" data-id="${id}"`, `<b>${g.name}</b><span class="xs muted">${g.note}</span>`, id === state.goal]));
 

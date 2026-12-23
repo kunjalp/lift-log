@@ -4,6 +4,7 @@ import * as db from './db.js';
 import * as ui from './screens.js';
 import { GOALS, STARTER } from './catalog.js';
 import { openSheet, closeSheet } from './sheet.js';
+import { isApp, tapFeedback, shareFile } from './native.js';
 
 const $ = selector => document.querySelector(selector);
 const view = $('#view');
@@ -110,6 +111,7 @@ async function saveWorkout() {
   await db.put('sessions', session);
   state.sessions.push(session);
   await endWorkout();
+  tapFeedback('success');
   toast('Workout saved');
 }
 async function endWorkout() {
@@ -122,7 +124,9 @@ async function endWorkout() {
 
 async function exportBackup() {
   const data = { app: 'lift-log', kv: { routine: state.routine, goal: state.goal, overrides: state.overrides, draft: state.draft }, sessions: state.sessions, photos: state.photos };
-  const file = new File([JSON.stringify(data)], `lift-log-backup-${ui.today()}.json`, { type: 'application/json' });
+  const name = `lift-log-backup-${ui.today()}.json`;
+  if (isApp) return shareFile(name, JSON.stringify(data)).catch(() => fail('The backup could not be saved'));
+  const file = new File([JSON.stringify(data)], name, { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name });
   a.click();
@@ -172,6 +176,7 @@ const actions = {
       return view.querySelector(`input[data-i="${i}"][data-j="${j}"][data-f="${number(s.weight) === null ? 'weight' : 'reps'}"]`)?.focus();
     }
     s.done = true;
+    tapFeedback();
     state.popped = `${i}-${j}`;
     const { done, total } = ui.progress(state.draft);
     state.draft.restEnd = done < total ? Date.now() + ui.config(state, entry.exerciseId).rest * 1000 : null;
@@ -185,6 +190,7 @@ const actions = {
   async effort({ n }) {
     const { i, j } = state.asking;
     state.draft.entries[i].sets[j].left = Number(n);
+    tapFeedback();
     state.asking = null;
     const moved = i === state.draft.open && advance();
     await saveDraft();
@@ -229,6 +235,7 @@ const actions = {
   goal: () => openSheet(ui.sheets.goal(state)),
   async 'set-goal'({ id }) {
     state.goal = id;
+    tapFeedback();
     hideToast();
     await db.setKV('goal', id);
     if (!state.setup) openSheet(ui.sheets.goal(state));
@@ -326,7 +333,7 @@ function needsSecondTap(button) {
 document.addEventListener('click', async e => {
   const button = e.target.closest('[data-act], [data-tab]');
   if (!button || needsSecondTap(button)) return;
-  if (button.dataset.tab) { hideToast(); state.tab = button.dataset.tab; render(); return window.scrollTo(0, 0); }
+  if (button.dataset.tab) { tapFeedback(); hideToast(); state.tab = button.dataset.tab; render(); return window.scrollTo(0, 0); }
   if (await actions[button.dataset.act](button.dataset, button) === true) { await saveDraft(); render(); }
 });
 
@@ -406,7 +413,7 @@ const saveSetup = () => Promise.all([saveRoutine(), db.setKV('goal', state.goal)
 // iPhones keep a Home Screen app's data apart from Safari's.
 function onlyInBrowser() {
   const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  return iOS && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
+  return iOS && !isApp && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
 }
 
 async function load() {
@@ -428,5 +435,5 @@ async function load() {
 }
 
 navigator.storage?.persist?.();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if (!isApp && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 load();

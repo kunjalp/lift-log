@@ -210,7 +210,7 @@ details[open] summary svg { transform:rotate(90deg); }
 .chart .cross { stroke:var(--fg-muted); stroke-width:1; }
 .chart .line { stroke:var(--line-olive); stroke-width:2; }
 .chart .dot { fill:var(--line-olive); stroke:var(--app); stroke-width:2; }
-.chart:focus-visible { outline:none; }
+.chart:focus { outline:none; }
 .chart:focus-visible .picked { stroke:var(--olive); }
 .chart .picked { fill:var(--fg); stroke:var(--app); stroke-width:2; }
 .row .est { min-width:3rem; color:var(--fg); }
