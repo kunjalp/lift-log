@@ -2,7 +2,7 @@
 import { planExercise, nextWorkout, goalLine, progressOf } from './logic.js';
 import { GROUP_NAMES, KINDS, GOALS, allExercises, offered, exerciseConfig } from './catalog.js';
 
-export const VERSION = 9; // shown in Settings; bump together with CACHE in sw.js
+export const VERSION = 10; // shown in Settings; bump together with CACHE in sw.js
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const localDay = date => date.toLocaleDateString('en-CA');
@@ -225,9 +225,8 @@ export function routine(state) {
 export function editWorkout(state) {
   const w = workoutById(state, state.editing);
   return `<label class="small muted" for="workout-name">Name</label><input id="workout-name" class="name" maxlength="40" autocomplete="off" enterkeyhint="done" value="${esc(w.name)}" placeholder="Like Legs or Upper body">
-    ${section('Exercises', w.exercises.length ? 'Tap one to change sets or reps' : '')}
-    ${w.exercises.length ? `<div class="rows">${w.exercises.map((id, i) => { const c = config(state, id); return `<div class="row edit"><button data-act="ex-settings" data-id="${id}"><b>${c.name}</b><span class="xs muted num">${c.sets} × ${c.lo}–${c.hi}</span></button>
-        <button class="tap" data-act="move-up" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Move ${c.name} up">${icon('M12 19V5M6 11l6-6 6 6')}</button>
+    ${section('Exercises', w.exercises.length > 1 ? 'Drag to reorder, tap to edit' : w.exercises.length ? 'Tap to edit' : '')}
+    ${w.exercises.length ? `<div class="rows">${w.exercises.map((id, i) => { const c = config(state, id); return `<div class="row edit">${w.exercises.length > 1 ? `<button class="grip" data-i="${i}" aria-label="Move ${c.name}. Drag, or use the arrow keys.">${icon('M5 9h14M5 15h14')}</button>` : ''}<button class="open" data-act="ex-settings" data-id="${id}"><b>${c.name}</b><span class="xs muted num">${c.sets} × ${c.lo}–${c.hi}</span></button>
         <button class="tap" data-act="remove-exercise" data-i="${i}" aria-label="Remove ${c.name}">${icon('M6 6l12 12M18 6L6 18')}</button></div>`; }).join('')}</div>` : empty('Pick the exercises you do on this day.')}
     ${w.exercises.length ? '<button class="quiet center more" data-act="pick">Add more exercises</button><button class="primary finish-edit" data-act="leave-workout">Done</button>'
       : '<button class="primary" data-act="pick">Add exercises</button>'}

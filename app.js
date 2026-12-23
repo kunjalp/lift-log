@@ -4,6 +4,7 @@ import * as db from './db.js';
 import * as ui from './screens.js';
 import { GOALS, GROUP_NAMES, STARTER, setCustom, offered } from './catalog.js';
 import { openSheet, closeSheet } from './sheet.js';
+import { startDrag } from './reorder.js';
 import { isApp, tapFeedback, shareFile } from './native.js';
 
 const $ = selector => document.querySelector(selector);
@@ -309,13 +310,6 @@ const actions = {
     render();
     toast('Exercise deleted. Past workouts are kept.');
   },
-  async 'move-up'({ i }) {
-    const { exercises } = editing();
-    const at = Number(i);
-    [exercises[at - 1], exercises[at]] = [exercises[at], exercises[at - 1]];
-    await saveRoutine();
-    render();
-  },
   async 'remove-exercise'({ i }) {
     const { exercises } = editing();
     const [removed] = exercises.splice(i, 1);
@@ -366,6 +360,28 @@ document.addEventListener('click', async e => {
   if (!button || needsSecondTap(button)) return;
   if (button.dataset.tab) { tapFeedback(); hideToast(); state.tab = button.dataset.tab; render(); return window.scrollTo(0, 0); }
   if (await actions[button.dataset.act](button.dataset, button) === true) { await saveDraft(); render(); }
+});
+
+async function moveExercise(from, to) {
+  const { exercises } = editing();
+  if (from === to || to < 0 || to >= exercises.length) return false;
+  exercises.splice(to, 0, ...exercises.splice(from, 1));
+  render();
+  await saveRoutine();
+  return true;
+}
+view.addEventListener('pointerdown', e => {
+  if (!e.target.closest('.grip') || !e.isPrimary || e.button) return;
+  e.preventDefault();
+  tapFeedback();
+  startDrag(e, { rows: [...view.querySelectorAll('.row.edit')], onSwap: tapFeedback, onDrop: moveExercise });
+});
+view.addEventListener('keydown', async e => {
+  const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+  if (!step || !e.target.matches('.grip')) return;
+  e.preventDefault();
+  const from = Number(e.target.dataset.i);
+  if (await moveExercise(from, from + step)) view.querySelector(`.grip[data-i="${from + step}"]`).focus();
 });
 
 // Tapping a number selects it, so typing replaces it.

@@ -29,7 +29,7 @@ Codemagic builds it from `codemagic.yaml` and uploads to TestFlight. Data in the
 ## Layout
 `logic.js` holds the rules, `catalog.js` the exercise list and goals, `screens.js` the markup, `app.js` the actions, `db.js` the storage.
 
-`sheet.js` is the bottom sheet, `chart.js` the progress graph.
+`sheet.js` is the bottom sheet, `chart.js` the progress graph, `reorder.js` dragging rows.
 
 ## Progress graph
 One lift at a time. Each point is the best working set of a day as an estimated one-rep max (Epley: weight × (1 + reps / 30)). Warm-ups are left out. Bodyweight lifts show best reps instead.
