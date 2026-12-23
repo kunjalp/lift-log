@@ -11,8 +11,12 @@ workflows:
         XCODE_SCHEME: "App"
         BUNDLE_ID: "com.kunjalpurohit.rung"
         APP_STORE_APPLE_ID: "6850927804"
-      groups:
-        - rung_signing # CERTIFICATE_PRIVATE_KEY
+      # Stored in Codemagic: Settings, Code signing identities
+      ios_signing:
+        provisioning_profiles:
+          - rung-appstore
+        certificates:
+          - rung-distribution
       node: 22
       xcode: latest
     scripts:
@@ -22,13 +26,8 @@ workflows:
         script: npm test
       - name: Copy the app into the iPhone project
         script: npm run app
-      - name: Fetch or create signing files
-        script: |
-          set -e
-          keychain initialize
-          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
-          keychain add-certificates
-          xcode-project use-profiles --project "$XCODE_PROJECT"
+      - name: Apply signing
+        script: xcode-project use-profiles --project "$XCODE_PROJECT"
       - name: Set the build number
         script: |
           LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || true)
