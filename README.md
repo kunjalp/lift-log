@@ -10,6 +10,9 @@ Each set is compared with the same set last time.
 - Warm-up sets repeat unchanged.
 - 14+ days since that exercise: about 10% lighter. 42+ days: about 20% lighter.
 
+## For other people
+Each person picks a goal (sets reps and rest) and builds workouts from the exercise list. No height or weight is asked for, because nothing would use it. Everything stays on their phone.
+
 ## Deploy
 Import the repository into Vercel with framework preset "Other" and no build command.
 On iPhone: open the site in Safari, Share, Add to Home Screen. Do this **before** logging anything.
@@ -18,7 +21,7 @@ On iPhone: open the site in Safari, Share, Add to Home Screen. Do this **before*
 `npm test`
 
 ## Layout
-`logic.js` holds the rules, `screens.js` the markup, `app.js` the actions, `db.js` the storage.
+`logic.js` holds the rules, `catalog.js` the exercise list and goals, `screens.js` the markup, `app.js` the actions, `db.js` the storage.
 
 `sheet.js` is the bottom sheet.
 

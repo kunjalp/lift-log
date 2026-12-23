@@ -1,13 +1,17 @@
 // Markup only. Everything here returns a string and changes nothing.
-import { WORKOUTS, ALL_EXERCISES, SWAPS, planExercise, nextWorkout, goalLine } from './logic.js';
+import { planExercise, nextWorkout, goalLine } from './logic.js';
+import { EXERCISES, GROUPS, GOALS, exerciseConfig } from './catalog.js';
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const localDay = date => date.toLocaleDateString('en-CA');
 export const today = () => localDay(new Date());
 export const nice = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 export const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-export const workoutById = id => WORKOUTS.find(w => w.id === id);
-export const config = (state, id) => ({ ...ALL_EXERCISES.find(e => e.id === id), ...state.overrides[id] });
+export const workoutById = (state, id) => state.routine.find(w => w.id === id);
+export const config = (state, id) => exerciseConfig(id, state.goal, state.overrides[id]);
+// Sessions and drafts carry the name, so history survives a deleted workout.
+const nameOf = (state, item) => esc(workoutById(state, item.workoutId)?.name || item.name || 'Workout');
+const lifted = x => (Number(x.weight) ? `${esc(x.weight)} × ${esc(x.reps)}` : `${esc(x.reps)} reps`);
 export const progress = draft => {
   const sets = draft.entries.flatMap(e => e.sets);
   return { done: sets.filter(s => s.done).length, total: sets.length };
@@ -20,11 +24,15 @@ const section = (title, note = '') => `<div class="section"><h2>${title}</h2><sp
 const row = (attrs, label, note = '') => `<button class="row" ${attrs}><span>${label}</span><span>${note}${CHEVRON}</span></button>`;
 
 export const TITLES = { train: 'Lift Log', history: 'History', photos: 'Photos', settings: 'Settings' };
+const BACK = icon('M15 6l-6 6 6 6');
 export function header(state, lifting) {
+  if (state.editing) return `<div><button class="back" data-act="leave-workout" aria-label="Back to workouts">${BACK}</button><h1>Edit workout</h1></div>`;
+  if (state.setup) return `<div>${state.setup === 'routine' ? `<button class="back" data-act="setup" data-step="goal" aria-label="Back to goal">${BACK}</button>` : ''}<h1>Lift Log</h1></div>`;
+  if (state.page === 'routine') return `<div><button class="back" data-act="leave-routine" aria-label="Back">${BACK}</button><h1>My workouts</h1></div>`;
   if (!lifting) return `<div><h1>${TITLES[state.tab]}</h1></div>`;
   const p = progress(state.draft);
-  return `<div><button class="back" data-act="minimise" aria-label="Back to home">${icon('M15 6l-6 6 6 6')}</button>
-    <div class="grow"><h1>${workoutById(state.draft.workoutId).name}</h1><p class="xs muted num"><span id="elapsed"></span>${p.done} of ${p.total} sets</p></div>
+  return `<div><button class="back" data-act="minimise" aria-label="Back to home">${BACK}</button>
+    <div class="grow"><h1>${nameOf(state, state.draft)}</h1><p class="xs muted num"><span id="elapsed"></span>${p.done} of ${p.total} sets</p></div>
     <button class="finish ${p.done === p.total ? 'ready' : ''}" data-act="finish">Finish</button></div>
     <div class="track"><i style="width:${(100 * p.done) / p.total}%"></i></div>`;
 }
@@ -43,7 +51,7 @@ function week(state) {
 
 function target(state, id) {
   const cfg = config(state, id);
-  const weights = planExercise(cfg, state.sessions, today()).map(p => p.weight).filter(w => w !== '');
+  const weights = planExercise(cfg, state.sessions, today()).map(p => Number(p.weight)).filter(Boolean);
   return weights.length ? `${plural(cfg.sets, 'set')}, up to ${Math.max(...weights)} lb` : plural(cfg.sets, 'set');
 }
 
@@ -54,20 +62,23 @@ function lastDone(state, id) {
 
 export function home(state) {
   const open = state.draft;
-  const main = open ? workoutById(open.workoutId) : nextWorkout(state.sessions);
+  const main = open || nextWorkout(state.sessions, state.routine);
+  if (!main) return `${week(state)}${empty('You have no workouts yet. Add one to get your first plan.')}<button class="primary" data-act="edit-routine">Add a workout</button>`;
+  const others = state.routine.filter(w => w !== main && w.exercises.length);
   const p = open && progress(open);
-  const names = open ? open.entries.map(e => e.exerciseId) : main.exercises.map(e => e.id);
+  const names = open ? open.entries.map(e => e.exerciseId) : main.exercises;
   return `${week(state)}
-    <section class="next"><p class="small muted">${open ? `In progress, ${p.done} of ${p.total} sets done` : 'Up next'}</p><h2>${main.name}</h2>
+    <section class="next"><p class="small muted">${open ? `In progress, ${p.done} of ${p.total} sets done` : 'Up next'}</p><h2>${open ? nameOf(state, open) : esc(main.name)}</h2>
       <div class="rows">${names.map(id => `<div class="row"><span>${config(state, id).name}</span><span class="num">${target(state, id)}</span></div>`).join('')}</div>
-      <button class="primary" ${open ? 'data-act="resume"' : `data-act="start" data-id="${main.id}"`}>${open ? 'Continue workout' : 'Start workout'}</button></section>
-    ${open ? '' : `${section('Do a different one')}<div class="rows">
-      ${WORKOUTS.filter(w => w !== main).map(w => row(`data-act="start" data-id="${w.id}"`, w.name, lastDone(state, w.id))).join('')}
-      ${row('data-act="home"', 'Home workout', 'Mark today as done')}</div>`}`;
+      <button class="primary" ${open ? 'data-act="resume"' : `data-act="start" data-id="${esc(main.id)}"`}>${open ? 'Continue workout' : 'Start workout'}</button></section>
+    ${open ? '' : `${section(others.length ? 'Do a different one' : 'Something else')}<div class="rows">
+      ${others.map(w => row(`data-act="start" data-id="${esc(w.id)}"`, esc(w.name), lastDone(state, w.id))).join('')}
+      ${row('data-act="home"', 'Home workout', 'Mark today as done')}
+      ${row('data-act="edit-routine"', 'Edit my workouts')}</div>`}`;
 }
 
 function setRow(state, entry, i, s, j) {
-  const previous = s.last ? `${esc(s.last.weight)} × ${esc(s.last.reps)}` : '–';
+  const previous = s.last ? lifted(s.last) : '–';
   const effort = s.warmup ? 'Warm-up' : s.left === null || s.left === undefined || s.left === '' ? 'Reps left?' : `${s.left >= 4 ? '4+' : esc(s.left)} left`;
   const middle = s.done
     ? `<button class="prev" ${s.warmup ? 'disabled' : `data-act="ask" data-i="${i}" data-j="${j}"`}>${effort}</button>`
@@ -119,8 +130,8 @@ export function history(state) {
   return `<div class="rows">${list.map(s => {
     const entries = s.entries || [];
     const count = entries.reduce((n, e) => n + e.sets.length, 0);
-    return `<details><summary class="row"><span><b>${s.type === 'home' ? 'Home workout' : esc(workoutById(s.workoutId)?.name)}</b><span class="xs muted">${nice(s.date)}</span></span><span>${count ? plural(count, 'set') : ''}${CHEVRON}</span></summary>
-      ${entries.map(e => `<div class="entry"><p>${esc(config(state, e.exerciseId).name)}</p><p class="muted num">${e.sets.map(x => `${esc(x.weight)} × ${esc(x.reps)}${x.warmup ? ' warm-up' : ''}`).join(', ')}</p></div>`).join('')}
+    return `<details><summary class="row"><span><b>${s.type === 'home' ? 'Home workout' : nameOf(state, s)}</b><span class="xs muted">${nice(s.date)}</span></span><span>${count ? plural(count, 'set') : ''}${CHEVRON}</span></summary>
+      ${entries.map(e => `<div class="entry"><p>${esc(config(state, e.exerciseId).name)}</p><p class="muted num">${e.sets.map(x => `${lifted(x)}${x.warmup ? ' warm-up' : ''}`).join(', ')}</p></div>`).join('')}
       <button class="quiet" data-act="delete" data-store="sessions" data-id="${esc(s.id)}" data-confirm="Tap again to delete">Delete workout</button></details>`;
   }).join('')}</div>`;
 }
@@ -140,12 +151,44 @@ export function photos(state) {
 export const TEXT_SIZES = { small: ['Small', '87.5%'], default: ['Default', ''], large: ['Large', '106%'], xlarge: ['Extra large', '120%'] };
 
 export function settings(state) {
-  const lift = e => { const c = config(state, e.id); return row(`data-act="ex-settings" data-id="${e.id}"`, c.name, `<span class="num">${c.sets} × ${c.lo}–${c.hi}</span>`); };
-  return `<div class="rows">${row('data-act="text-size"', 'Text size', TEXT_SIZES[state.textSize][0])}
-      ${row('data-act="export"', 'Save a backup', 'Includes photos')}
-      ${row('data-act="ask-restore"', 'Restore a backup')}</div>
-    ${WORKOUTS.map(w => `${section(w.name, 'Sets × reps')}<div class="rows">${w.exercises.map(lift).join('')}</div>`).join('')}
-    ${section('Swaps', 'Sets × reps')}<div class="rows">${SWAPS.map(lift).join('')}</div>`;
+  return `<div class="rows">${row('data-act="goal"', 'Goal', GOALS[state.goal].name)}
+      ${row('data-act="edit-routine"', 'My workouts', plural(state.routine.length, 'workout'))}
+      ${row('data-act="text-size"', 'Text size', TEXT_SIZES[state.textSize][0])}</div>
+    ${section('Backup')}<div class="rows">${row('data-act="export"', 'Save a backup', 'Includes photos')}
+      ${row('data-act="ask-restore"', 'Restore a backup')}</div>`;
+}
+
+/* First-time setup */
+export const setup = {
+  install: () => `<div class="lead"><h2>Add it to your Home Screen first</h2><p class="muted">Your workouts are saved on this phone, inside the Home Screen app. Anything you log in the browser will not move over.</p></div>
+    <ol class="rows steps"><li>Tap the Share button</li><li>Choose Add to Home Screen</li><li>Open Lift Log from the new icon</li></ol>
+    <button class="quiet center" data-act="setup" data-step="goal">Use it in the browser anyway</button>`,
+  goal: state => `<div class="lead"><h2>What are you training for?</h2><p class="muted">This sets your reps and rest. You can change it later.</p></div>
+    ${goalRadios(state)}
+    <p class="small muted note">Suggestions are simple math from your last workout, not coaching. Skip a jump if your form breaks or something hurts.</p>
+    <button class="primary" data-act="setup" data-step="routine">Continue</button>`,
+};
+const goalRadios = state => radios('Goal', Object.entries(GOALS).map(([id, g]) => [`data-act="set-goal" data-id="${id}"`, `<b>${g.name}</b><span class="xs muted">${g.note}</span>`, id === state.goal]));
+
+export function routine(state) {
+  const ready = state.routine.some(w => w.exercises.length);
+  const first = state.setup;
+  return `${first ? '<div class="lead"><h2>Add your workouts</h2><p class="muted">Make one for each kind of gym day, like Legs or Upper body.</p></div>' : ''}
+    ${state.routine.length ? `<div class="rows">${state.routine.map(w => row(`data-act="edit-workout" data-id="${esc(w.id)}"`, esc(w.name), plural(w.exercises.length, 'exercise'))).join('')}</div>` : first ? '' : empty('No workouts yet.')}
+    ${first && ready ? '<button class="quiet center" data-act="add-workout">Add another workout</button><button class="primary" data-act="finish-setup">Start using Lift Log</button>'
+      : '<button class="primary" data-act="add-workout">Add workout</button>'}
+    ${first && !state.routine.length ? '<button class="quiet center" data-act="use-starter">Start with a 3-day glute and upper routine</button>' : ''}`;
+}
+
+export function editWorkout(state) {
+  const w = workoutById(state, state.editing);
+  return `<label class="small muted" for="workout-name">Name</label><input id="workout-name" class="name" maxlength="40" autocomplete="off" enterkeyhint="done" value="${esc(w.name)}" placeholder="Like Legs or Upper body">
+    ${section('Exercises', w.exercises.length ? 'Tap one to change sets or reps' : '')}
+    ${w.exercises.length ? `<div class="rows">${w.exercises.map((id, i) => { const c = config(state, id); return `<div class="row edit"><button data-act="ex-settings" data-id="${id}"><b>${c.name}</b><span class="xs muted num">${c.sets} × ${c.lo}–${c.hi}</span></button>
+        <button class="tap" data-act="move-up" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Move ${c.name} up">${icon('M12 19V5M6 11l6-6 6 6')}</button>
+        <button class="tap" data-act="remove-exercise" data-i="${i}" aria-label="Remove ${c.name}">${icon('M6 6l12 12M18 6L6 18')}</button></div>`; }).join('')}</div>` : empty('Pick the exercises you do on this day.')}
+    <button class="primary" data-act="pick">Add exercises</button>
+    <button class="quiet center" data-act="delete-workout" data-confirm="Tap again to delete">Delete workout</button>`;
 }
 
 const DONE = '<button class="primary" data-act="close">Done</button>';
@@ -155,12 +198,23 @@ export const sheets = {
     ${radios('Kind of set', [[`data-act="set-kind" data-i="${i}" data-j="${j}" data-warmup=""`, 'Working set', !s.warmup], [`data-act="set-kind" data-i="${i}" data-j="${j}" data-warmup="1"`, 'Warm-up set', s.warmup]])}
     <button class="quiet" data-act="remove-set" data-i="${i}" data-j="${j}">Remove set</button>${DONE}`,
   exercise: (state, i) => {
-    const entry = state.draft.entries[i];
-    const options = [entry.baseId, ...(config(state, entry.baseId).swaps || [])];
-    return `<h2>${options.length > 1 ? 'Swap exercise' : config(state, entry.exerciseId).name}</h2>${options.length > 1 ? `<p class="small muted">Machine taken? Pick what you are doing instead.</p>
-      ${radios('Exercise', options.map(id => [`data-act="swap" data-i="${i}" data-id="${id}"`, config(state, id).name, id === entry.exerciseId]))}` : ''}
-      <div class="rows" ${options.length > 1 ? 'style="margin:0;border-top:1px solid var(--line)"' : ''}><button class="row" data-act="ex-settings" data-id="${entry.exerciseId}"><span>Reps, rest and weight jumps</span><span>${CHEVRON}</span></button></div>${DONE}`;
+    const { exerciseId } = state.draft.entries[i];
+    return `<h2>${config(state, exerciseId).name}</h2><div class="rows">${row(`data-act="swap-menu" data-i="${i}"`, 'Swap exercise')}
+      ${row(`data-act="ex-settings" data-id="${exerciseId}"`, 'Reps, rest and weight jumps')}</div>${DONE}`;
   },
+  swap: (state, i) => {
+    const { baseId, exerciseId } = state.draft.entries[i];
+    const taken = state.draft.entries.map(e => e.exerciseId).filter(id => id !== exerciseId);
+    const { group } = config(state, baseId);
+    const options = [...new Set([baseId, exerciseId, ...EXERCISES.filter(e => e.group === group).map(e => e.id)])].filter(id => !taken.includes(id));
+    return `<h2>Swap exercise</h2><p class="small muted">Machine taken? Pick what you are doing instead. Your routine stays the same.</p>
+      ${radios('Exercise', options.map(id => [`data-act="swap" data-i="${i}" data-id="${id}"`, config(state, id).name, id === exerciseId]))}<div class="pinned">${DONE}</div>`;
+  },
+  goal: state => `<h2>Goal</h2><p class="small muted">Changes reps and rest from your next workout. Lifts you have edited yourself stay as they are.</p>${goalRadios(state)}${DONE}`,
+  pick: (state, w) => `<div class="picker"><h2>Add exercises</h2><input id="search" class="name" type="search" placeholder="Search" aria-label="Search exercises" autocomplete="off">
+    ${GROUPS.map(g => `<section data-group="${g.name.toLowerCase()}"><div class="section"><h2>${g.name}</h2></div><div class="rows">${g.exercises.map(e =>
+      `<button class="row" role="checkbox" aria-checked="${w.exercises.includes(e.id)}" data-act="toggle-exercise" data-id="${e.id}"><span>${e.name}</span><span>${TICK}</span></button>`).join('')}</div></section>`).join('')}
+    <p class="empty" id="no-match" hidden>No match. Try another name for it.</p><div class="pinned">${DONE}</div></div>`,
   settings: (state, id) => {
     const c = config(state, id);
     const field = (k, label) => `<label class="row"><span>${label}</span><input type="number" inputmode="decimal" min="0" step="any" data-cfg="${id}" data-k="${k}" value="${c[k]}"></label>`;

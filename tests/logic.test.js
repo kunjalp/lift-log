@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { goalLine, suggestSet, planExercise, nextWorkout, WORKOUTS } from '../logic.js';
+import { goalLine, suggestSet, planExercise, nextWorkout } from '../logic.js';
+import { EXERCISES, GOALS, STARTER, exerciseConfig } from '../catalog.js';
 
-const hip = WORKOUTS[0].exercises[0];
+const hip = exerciseConfig('hip-thrust', 'muscle', STARTER.overrides['hip-thrust']);
 const set = (weight, reps, left, warmup = false) => ({ weight, reps, left, warmup });
 const gym = (date, workoutId, entries = [], savedAt = 1) => ({ type: 'gym', date, workoutId, entries, savedAt });
 
@@ -28,8 +29,8 @@ test('first time: first hip thrust set is a warm-up', () => {
   assert.deepEqual(planExercise(hip, [], '2026-12-05').map(p => p.warmup), [true, false, false, false]);
 });
 test('suggests the least recent workout', () => {
-  assert.equal(nextWorkout([]).id, 'glute1');
-  assert.equal(nextWorkout([gym('2026-12-01', 'glute1'), gym('2026-12-03', 'upper')]).id, 'glute2');
+  assert.equal(nextWorkout([], STARTER.routine).id, 'glute1');
+  assert.equal(nextWorkout([gym('2026-12-01', 'glute1'), gym('2026-12-03', 'upper')], STARTER.routine).id, 'glute2');
 });
 test('a skipped set does not shift the others', () => {
   const full = [set(75, 10, 4, true), set(115, 9, 2), set(155, 9, 1), set(185, 8, 0)].map((s, n) => ({ ...s, n }));
@@ -44,3 +45,33 @@ test('one goal line covers the exercise', () => {
   assert.equal(goalLine([{ kind: 'warmup', warmup: true }, { kind: 'up' }, { kind: 'up' }, { kind: 'rep' }]), 'More weight on sets 1 and 2. More reps on set 3.');
   assert.equal(goalLine([{ kind: 'warmup', warmup: true }, { kind: 'hold' }]), 'Match last time.');
 });
+test('the original routine keeps its numbers', () => {
+  assert.deepEqual([hip.sets, hip.lo, hip.hi, hip.step, hip.rest], [4, 8, 10, 10, 120]);
+  const row = exerciseConfig('cable-row', 'muscle');
+  assert.deepEqual([row.sets, row.lo, row.hi, row.step, row.rest], [3, 12, 15, 5, 90]);
+});
+test('goal sets reps and rest, own edits win', () => {
+  const squat = exerciseConfig('back-squat', 'strength');
+  assert.deepEqual([squat.lo, squat.hi, squat.rest], [4, 6, 180]);
+  assert.equal(exerciseConfig('back-squat', 'strength', { hi: 5 }).hi, 5);
+});
+test('exercise list is sound', () => {
+  assert.equal(new Set(EXERCISES.map(e => e.id)).size, EXERCISES.length);
+  const ids = EXERCISES.map(e => e.id);
+  assert.ok(STARTER.routine.flatMap(w => w.exercises).every(id => ids.includes(id)));
+  for (const e of EXERCISES) for (const goal of Object.keys(GOALS)) {
+    const c = exerciseConfig(e.id, goal);
+    assert.ok(c.lo < c.hi && c.step > 0 && c.rest > 0 && c.sets > 0, `${e.id} ${goal}`);
+  }
+});
+test('switching to a high-rep goal lowers the weight', () => {
+  const s = suggestSet(set(100, 9, 1), exerciseConfig('back-squat', 'endurance'));
+  assert.deepEqual([s.weight, s.reps, s.kind], [85, 15, 'down']);
+});
+test('bodyweight lifts progress by reps', () => {
+  const push = exerciseConfig('push-up', 'muscle');
+  assert.equal(suggestSet(null, push).weight, 0);
+  assert.deepEqual([suggestSet(set(0, 15, 2), push).weight, suggestSet(set(0, 15, 2), push).reps], [0, 16]);
+  assert.deepEqual([suggestSet(set(0, 4, 0), push).weight, suggestSet(set(0, 4, 0), push).kind], [0, 'hold']);
+});
+test('no workouts yet', () => assert.equal(nextWorkout([], []), null));

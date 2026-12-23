@@ -1,35 +1,4 @@
 // Pure workout rules: no DOM, no storage.
-const ex = (id, name, sets, lo, hi, step, extra = {}) => ({ id, name, sets, lo, hi, step, rest: 120, ...extra });
-
-export const WORKOUTS = [
-  { id: 'glute1', name: 'Glute 1', exercises: [
-    ex('hip-thrust', 'Hip Thrust', 4, 8, 10, 10, { warmupFirst: true }),
-    ex('rdl', 'RDL', 3, 8, 10, 5),
-    ex('step-up', 'Step-up (per leg)', 3, 8, 10, 5),
-  ] },
-  { id: 'glute2', name: 'Glute 2', exercises: [
-    ex('split-squat', 'Bulgarian Split Squat (per leg)', 3, 8, 10, 5, { swaps: ['leg-press', 'goblet-squat'] }),
-    ex('sumo-squat', 'Sumo Squat', 3, 8, 12, 5, { swaps: ['leg-press', 'goblet-squat'] }),
-    ex('abduction', 'Hip Abduction Machine', 3, 12, 15, 5, { rest: 90 }),
-    ex('kickback', 'Cable Glute Kickback (per leg)', 3, 10, 12, 5, { rest: 90 }),
-  ] },
-  { id: 'upper', name: 'Upper Body', exercises: [
-    ex('lat-pulldown', 'Lat Pull-Down', 3, 12, 15, 5, { rest: 90 }),
-    ex('cable-row', 'Seated Cable Row', 3, 12, 15, 5, { rest: 90 }),
-    ex('shoulder-press', 'Shoulder Press', 3, 12, 15, 5, { rest: 90, swaps: ['lateral-raise'] }),
-    ex('tricep-kickback', 'Tricep Kickback', 3, 12, 15, 2.5, { rest: 90 }),
-    ex('bicep-curl', 'Bicep Curl', 3, 12, 15, 2.5, { rest: 90 }),
-  ] },
-];
-
-export const SWAPS = [
-  ex('leg-press', 'Leg Press', 3, 8, 12, 10),
-  ex('goblet-squat', 'Goblet Squat', 3, 8, 12, 5),
-  ex('lateral-raise', 'Lateral Raise', 3, 12, 15, 2.5, { rest: 90 }),
-];
-
-export const ALL_EXERCISES = [...WORKOUTS.flatMap(w => w.exercises), ...SWAPS];
-
 export const daysBetween = (a, b) =>
   Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
 
@@ -46,7 +15,7 @@ export function entriesFor(sessions, exerciseId) {
 // One set, judged only against the same set last time.
 // kind: new | break | warmup | up | rep | hold | down
 export function suggestSet(prev, cfg, gapDays = 0) {
-  if (!prev) return { weight: '', reps: cfg.lo, warmup: false, kind: 'new' };
+  if (!prev) return { weight: cfg.bodyweight ? 0 : '', reps: cfg.lo, warmup: false, kind: 'new' };
   const { weight, reps, left, warmup } = prev;
   const out = (w, r, kind) => ({ weight: Math.max(0, w), reps: r, warmup, kind });
   if (gapDays >= 14) {
@@ -55,6 +24,14 @@ export function suggestSet(prev, cfg, gapDays = 0) {
   }
   if (warmup) return out(weight, reps, 'warmup');
   if (left === null || left === undefined) return out(weight, reps, 'hold');
+  // Nothing to add or take off yet: progress by reps instead.
+  if (weight === 0 && cfg.bodyweight && reps >= cfg.hi) return left >= 1 && reps < 30 ? out(0, reps + 1, 'rep') : out(0, reps, 'hold');
+  if (weight === 0 && reps < cfg.lo) return left >= 1 ? out(0, Math.min(reps + left, cfg.lo), 'rep') : out(0, reps, 'hold');
+  // Far below the range, as after switching goal: estimate a weight that fits (Epley, two reps spare, rounded down).
+  if (cfg.lo - (reps + left) >= 3) {
+    const max = weight * (1 + (reps + left) / 30);
+    return out(Math.floor(max / (1 + (cfg.lo + 2) / 30) / cfg.step) * cfg.step, cfg.lo, 'down');
+  }
   if (reps >= cfg.hi && left >= 1) return out(weight + cfg.step, cfg.lo, 'up');
   if (reps < cfg.lo && left === 0) return out(weight - cfg.step, cfg.lo, 'down');
   if (reps < cfg.lo) return out(weight, cfg.lo, 'rep');
@@ -68,7 +45,7 @@ export function goalLine(sets) {
   const working = sets.filter(s => !s.warmup);
   const which = kind => working.flatMap((s, i) => (s.kind === kind ? [i + 1] : []));
   const list = nums => (nums.length === 1 ? `set ${nums[0]}` : `sets ${nums.slice(0, -1).join(', ')} and ${nums.at(-1)}`);
-  if (which('new').length) return 'First time here. Enter the weights you use.';
+  if (which('new').length) return sets.every(s => s.weight === 0) ? 'First time here. Leave lb at 0 unless you add weight.' : 'First time here. Enter the weights you use.';
   if (which('break').length) return 'Lighter today because you have had time off.';
   const parts = [];
   if (which('up').length) parts.push(`More weight on ${list(which('up'))}.`);
@@ -93,9 +70,10 @@ export function planExercise(cfg, sessions, today) {
 }
 
 // The workout you have gone longest without, so a changed order sorts itself out.
-export function nextWorkout(sessions) {
+export function nextWorkout(sessions, routine) {
   const lastDone = id => sessions
     .filter(s => s.type === 'gym' && s.workoutId === id)
     .reduce((max, s) => Math.max(max, Date.parse(s.date) + s.savedAt / 1e13), 0);
-  return WORKOUTS.reduce((best, w) => (lastDone(w.id) < lastDone(best.id) ? w : best));
+  const ready = routine.filter(w => w.exercises.length);
+  return ready.length ? ready.reduce((best, w) => (lastDone(w.id) < lastDone(best.id) ? w : best)) : null;
 }
