@@ -1,12 +1,25 @@
 // Bottom sheet with the Sammy's Palate feel: drag down from the handle, or from the
 // content while it is scrolled to the top. Springs write straight to the DOM.
 const root = document.querySelector('#sheet');
-root.innerHTML = '<div class="scrim"></div><div class="slide"><div class="panel"><div class="handle"><i></i></div><div class="content"></div></div></div>';
+root.innerHTML = '<div class="scrim"></div><div class="slide"><div class="panel" tabindex="-1" autofocus><div class="handle"><i></i></div><div class="content"></div></div></div>';
 const [scrim, slide, panel, handle, content] = ['.scrim', '.slide', '.panel', '.handle', '.content'].map(s => root.querySelector(s));
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 const DISMISS_FRACTION = 0.4, DISMISS_MAX = 160, DISMISS_MIN = 20, SLOP = 6, MOMENTUM = 300;
 let offset = 0, stop = () => {}, closing = false, drag = null;
+
+// The keyboard covers the page without resizing it, and iPhones slide the page up behind it.
+// Keep the sheet inside the part that is still visible.
+const visible = window.visualViewport;
+function fitKeyboard() {
+  const covered = root.open && innerHeight - visible.height > 120;
+  root.style.top = covered ? `${visible.offsetTop}px` : '';
+  root.style.height = covered ? `${visible.height}px` : '';
+  root.style.setProperty('--room', covered ? `${visible.height}px` : '100dvh');
+  root.classList.toggle('typing', covered);
+}
+visible?.addEventListener('resize', fitKeyboard);
+visible?.addEventListener('scroll', fitKeyboard);
 
 function setOffset(y) {
   offset = y;
@@ -45,7 +58,8 @@ export function openSheet(html) {
 export function closeSheet(velocity = 0) {
   if (!root.open || closing) return;
   closing = true;
-  spring(panel.offsetHeight, velocity, 1, () => { root.close(); document.body.classList.remove('locked'); setOffset(0); closing = false; });
+  if (root.contains(document.activeElement)) document.activeElement.blur(); // puts the keyboard away
+  spring(panel.offsetHeight, velocity, 1, () => { root.close(); if (visible) fitKeyboard(); document.body.classList.remove('locked'); setOffset(0); closing = false; });
 }
 
 function begin(y) { stop(); closing = false; drag = { y, from: offset, samples: [[y, performance.now()]] }; }
