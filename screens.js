@@ -13,7 +13,21 @@ export const progress = draft => {
   return { done: sets.filter(s => s.done).length, total: sets.length };
 };
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>';
+const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const TICK = icon('M5 13l4 4L19 7');
+const CHEVRON = icon('M9 6l6 6-6 6');
+const section = (title, note = '') => `<div class="section"><h2>${title}</h2><span>${note}</span></div>`;
+const row = (attrs, label, note = '') => `<button class="row" ${attrs}><span>${label}</span><span>${note}${CHEVRON}</span></button>`;
+
+export const TITLES = { train: 'Lift Log', history: 'History', photos: 'Photos', settings: 'Settings' };
+export function header(state, lifting) {
+  if (!lifting) return `<div><h1>${TITLES[state.tab]}</h1></div>`;
+  const p = progress(state.draft);
+  return `<div><button class="back" data-act="minimise" aria-label="Back to home">${icon('M15 6l-6 6 6 6')}</button>
+    <div class="grow"><h1>${workoutById(state.draft.workoutId).name}</h1><p class="xs muted num"><span id="elapsed"></span>${p.done} of ${p.total} sets</p></div>
+    <button class="finish ${p.done === p.total ? 'ready' : ''}" data-act="finish">Finish</button></div>
+    <div class="track"><i style="width:${(100 * p.done) / p.total}%"></i></div>`;
+}
 
 function week(state) {
   const now = new Date();
@@ -23,7 +37,7 @@ function week(state) {
     const day = localDay(date);
     const types = state.sessions.filter(s => s.date === day).map(s => s.type);
     const mark = types.includes('gym') ? 'gym' : types.includes('home') ? 'home' : '';
-    return `<div class="${mark} ${day === today() ? 'today' : ''}">${letter}<i>${date.getDate()}</i></div>`;
+    return `<div class="${mark} ${day === today() ? 'today' : ''}"><small>${letter}</small><span class="num">${date.getDate()}</span><i></i></div>`;
   }).join('')}</div>`;
 }
 
@@ -42,16 +56,17 @@ export function home(state) {
   const open = state.draft;
   const main = open ? workoutById(open.workoutId) : nextWorkout(state.sessions);
   const p = open && progress(open);
-  return `<h1>Workout</h1>${week(state)}
-    <section class="next"><p class="muted">${open ? `In progress, ${p.done} of ${p.total} sets done` : 'Up next'}</p><h2>${main.name}</h2>
-      <ul>${main.exercises.map(e => `<li><span>${e.name}</span><span>${target(state, e.id)}</span></li>`).join('')}</ul>
+  const names = open ? open.entries.map(e => e.exerciseId) : main.exercises.map(e => e.id);
+  return `${week(state)}
+    <section class="next"><p class="small muted">${open ? `In progress, ${p.done} of ${p.total} sets done` : 'Up next'}</p><h2>${main.name}</h2>
+      <div class="rows">${names.map(id => `<div class="row"><span>${config(state, id).name}</span><span class="num">${target(state, id)}</span></div>`).join('')}</div>
       <button class="primary" ${open ? 'data-act="resume"' : `data-act="start" data-id="${main.id}"`}>${open ? 'Continue workout' : 'Start workout'}</button></section>
-    ${open ? '' : `<h3>Do a different one</h3><div class="list">
-      ${WORKOUTS.filter(w => w !== main).map(w => `<button data-act="start" data-id="${w.id}"><span>${w.name}</span><span>${lastDone(state, w.id)}</span></button>`).join('')}
-      <button data-act="home"><span>Home workout</span><span>Just mark today as done</span></button></div>`}`;
+    ${open ? '' : `${section('Do a different one')}<div class="rows">
+      ${WORKOUTS.filter(w => w !== main).map(w => row(`data-act="start" data-id="${w.id}"`, w.name, lastDone(state, w.id))).join('')}
+      ${row('data-act="home"', 'Home workout', 'Mark today as done')}</div>`}`;
 }
 
-function setRow(entry, i, s, j) {
+function setRow(state, entry, i, s, j) {
   const previous = s.last ? `${esc(s.last.weight)} × ${esc(s.last.reps)}` : '–';
   const effort = s.warmup ? 'Warm-up' : s.left === null || s.left === undefined || s.left === '' ? 'Reps left?' : `${s.left >= 4 ? '4+' : esc(s.left)} left`;
   const middle = s.done
@@ -60,102 +75,103 @@ function setRow(entry, i, s, j) {
   const number = entry.sets.slice(0, j + 1).filter(x => !x.warmup).length;
   const hint = j ? esc(entry.sets[j - 1].weight) : '';
   return `<div class="cols ${s.done ? 'done' : ''}">
-    <button class="num ${s.warmup ? 'w' : ''}" data-act="set-menu" data-i="${i}" data-j="${j}" aria-label="Options for ${s.warmup ? 'warm-up set' : `set ${number}`}">${s.warmup ? 'W' : number}</button>
+    <button class="no ${s.warmup ? 'w' : ''}" data-act="set-menu" data-i="${i}" data-j="${j}" aria-label="Options for ${s.warmup ? 'warm-up set' : `set ${number}`}">${s.warmup ? 'W' : number}</button>
     ${middle}
     <input class="${s.kind === 'up' ? 'up' : ''}" type="number" inputmode="decimal" min="0" step="any" data-i="${i}" data-j="${j}" data-f="weight" value="${esc(s.weight)}" placeholder="${hint}" aria-label="Weight in pounds">
     <input type="number" inputmode="numeric" min="0" step="1" data-i="${i}" data-j="${j}" data-f="reps" value="${esc(s.reps)}" aria-label="Reps">
-    <button class="check" data-act="done" data-i="${i}" data-j="${j}" aria-label="${s.done ? 'Undo set' : 'Finish set'}" aria-pressed="${s.done}">${TICK}</button></div>`;
+    <button class="check ${state.popped === `${i}-${j}` ? 'pop' : ''}" data-act="done" data-i="${i}" data-j="${j}" aria-label="${s.done ? 'Undo set' : 'Finish set'}" aria-pressed="${s.done}">${TICK}</button></div>`;
 }
 
 export function workout(state) {
   const { draft } = state;
-  const p = progress(draft);
-  return `<div class="bar"><button class="back" data-act="minimise" aria-label="Back to home"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
-      <div><h2>${workoutById(draft.workoutId).name}</h2><p class="muted"><span id="elapsed"></span>${p.done} of ${p.total} sets</p></div>
-      <button class="finish" data-act="finish">Finish</button>
-      <div class="track"><i style="width:${(100 * p.done) / p.total}%"></i></div></div>
-    ${draft.entries.map((entry, i) => {
+  return `${draft.entries.map((entry, i) => {
       const cfg = config(state, entry.exerciseId);
+      const total = entry.sets.length;
       const done = entry.sets.filter(s => s.done).length;
-      const complete = done === entry.sets.length;
       if (i !== draft.open) {
-        return `<section class="ex ${complete ? 'complete' : ''}"><button class="closed" data-act="open" data-i="${i}"><span>${cfg.name}</span><span>${complete ? 'Done' : done ? `${done} of ${entry.sets.length}` : plural(entry.sets.length, 'set')}</span></button></section>`;
+        const note = done === total ? '<span class="ok">Done</span>' : done ? `${done} of ${total}` : plural(total, 'set');
+        return `<section class="lift">${row(`data-act="open" data-i="${i}"`, cfg.name, note)}</section>`;
       }
-      return `<section class="ex open" id="open"><header><div><h2>${cfg.name}</h2><p class="goal">${goalLine(entry.sets)}</p></div>
-          <button data-act="ex-menu" data-i="${i}" aria-label="Options for ${cfg.name}">⋯</button></header>
+      return `<section class="lift open" id="open"><div class="band"><h2>${cfg.name}</h2>
+          <button data-act="ex-menu" data-i="${i}" aria-label="Swap or edit ${cfg.name}">${icon('M5 12h.01M12 12h.01M19 12h.01')}</button></div>
+        <p class="goal">${goalLine(entry.sets)}</p>
         <div class="cols heads"><span>Set</span><span>Last time</span><span>lb</span><span>Reps</span><span></span></div>
-        ${entry.sets.map((s, j) => setRow(entry, i, s, j)).join('')}
-        <button class="add" data-act="add-set" data-i="${i}">Add set</button></section>`;
+        ${entry.sets.map((s, j) => setRow(state, entry, i, s, j)).join('')}
+        <button class="add quiet" data-act="add-set" data-i="${i}">Add set</button></section>`;
     }).join('')}
-    <button class="plain quiet discard" data-act="ask-discard">Discard workout</button>`;
+    <button class="quiet center" data-act="discard" data-confirm="Tap again to discard">Discard workout</button>`;
 }
 
 export function dock(state) {
   const { draft, asking } = state;
   const s = asking && draft.entries[asking.i]?.sets[asking.j];
   if (!s && !draft.restEnd) return '';
-  return `<div>${s ? `<b>How many more reps could you have done?</b>
+  return `<div>${s ? `<h2 style="font-size:1rem;font-weight:600">How many more reps could you have done?</h2>
       <div class="effort">${[0, 1, 2, 3, 4].map(n => `<button data-act="effort" data-n="${n}" class="${s.left === n ? 'on' : ''}">${n === 4 ? '4+' : n}</button>`).join('')}</div>` : ''}
-    ${draft.restEnd ? `<div class="rest"><b id="rest"></b><button data-act="rest" data-n="-15" aria-label="15 seconds less">−15</button><button data-act="rest" data-n="15" aria-label="15 seconds more">+15</button><button data-act="rest" data-n="0">Skip</button></div>` : ''}</div>`;
+    ${draft.restEnd ? `<div class="rest"><p><span class="numeral" id="rest"></span><span class="small muted" id="rest-label"></span></p><button data-act="rest" data-n="-15" aria-label="15 seconds less">−15</button><button data-act="rest" data-n="15" aria-label="15 seconds more">+15</button><button data-act="rest" data-n="0">Skip</button></div>` : ''}</div>`;
 }
+
+const empty = text => `<div class="empty" role="status"><p>${text}</p></div>`;
 
 export function history(state) {
   const list = [...state.sessions].sort((a, b) => b.date.localeCompare(a.date) || b.savedAt - a.savedAt);
-  if (!list.length) return '<h1>History</h1><div class="empty"><h2>No workouts yet</h2><p class="muted">Finished workouts show up here with every set you did.</p></div>';
-  return `<h1>History</h1><div class="list">${list.map(s => {
+  if (!list.length) return empty('No workouts yet. Finished ones show up here with every set you did.');
+  return `<div class="rows">${list.map(s => {
     const entries = s.entries || [];
     const count = entries.reduce((n, e) => n + e.sets.length, 0);
-    return `<details><summary><span><b>${s.type === 'home' ? 'Home workout' : esc(workoutById(s.workoutId)?.name)}</b><span class="muted">${nice(s.date)}</span></span><span class="muted">${count ? plural(count, 'set') : ''}</span></summary>
-      ${entries.map(e => `<div class="lift"><p>${esc(config(state, e.exerciseId).name)}</p><p class="muted">${e.sets.map(x => `${esc(x.weight)} × ${esc(x.reps)}${x.warmup ? ' warm-up' : ''}`).join(', ')}</p></div>`).join('')}
-      <button class="plain quiet" data-act="ask-delete" data-store="sessions" data-id="${esc(s.id)}">Delete workout</button></details>`;
+    return `<details><summary class="row"><span><b>${s.type === 'home' ? 'Home workout' : esc(workoutById(s.workoutId)?.name)}</b><span class="xs muted">${nice(s.date)}</span></span><span>${count ? plural(count, 'set') : ''}${CHEVRON}</span></summary>
+      ${entries.map(e => `<div class="entry"><p>${esc(config(state, e.exerciseId).name)}</p><p class="muted num">${e.sets.map(x => `${esc(x.weight)} × ${esc(x.reps)}${x.warmup ? ' warm-up' : ''}`).join(', ')}</p></div>`).join('')}
+      <button class="quiet" data-act="delete" data-store="sessions" data-id="${esc(s.id)}" data-confirm="Tap again to delete">Delete workout</button></details>`;
   }).join('')}</div>`;
 }
 
 export function photos(state) {
   const list = state.photos.filter(p => p.pose === state.pose).sort((a, b) => a.date.localeCompare(b.date));
   const pick = side => list.find(p => p.id === state.compare[side]) || (side ? list.at(-1) : list[0]);
-  return `<h1>Photos</h1>
-    <div class="seg">${['Back', 'Side', 'Front'].map(p => `<button data-act="pose" data-pose="${p}" class="${p === state.pose ? 'on' : ''}">${p}</button>`).join('')}</div>
+  return `<div class="photos"><div class="tabs">${['Back', 'Side', 'Front'].map(p => `<button data-act="pose" data-pose="${p}" class="${p === state.pose ? 'on' : ''}" aria-pressed="${p === state.pose}">${p}</button>`).join('')}</div>
     ${list.length ? `<div class="pair">${[0, 1].map(side => { const p = pick(side); return `<div>
         <select data-compare="${side}" aria-label="${side ? 'After' : 'Before'} photo">${list.map(x => `<option value="${esc(x.id)}" ${x.id === p.id ? 'selected' : ''}>${nice(x.date)}</option>`).join('')}</select>
-        <img src="${esc(p.data)}" alt="${esc(p.pose)} photo from ${nice(p.date)}"><p class="muted">${p.hips ? `Hips ${esc(p.hips)} in` : ''}</p>
-        <button class="remove" data-act="ask-delete" data-store="photos" data-id="${esc(p.id)}">Delete photo</button></div>`; }).join('')}</div>`
-      : `<div class="empty"><h2>No ${state.pose.toLowerCase()} photos yet</h2><p class="muted">Use the same spot, light and distance each time so the difference you see is real. Photos stay on this phone.</p></div>`}
-    <button class="primary" data-act="add-photo">Add ${state.pose.toLowerCase()} photo</button>`;
+        <img src="${esc(p.data)}" alt="${esc(p.pose)} photo from ${nice(p.date)}"><p class="xs muted num">${p.hips ? `Hips ${esc(p.hips)} in` : ''}</p>
+        <button class="quiet" data-act="delete" data-store="photos" data-id="${esc(p.id)}" data-confirm="Tap again to delete">Delete photo</button></div>`; }).join('')}</div>`
+      : empty(`No ${state.pose.toLowerCase()} photos yet. Use the same spot, light and distance each time so the change you see is real. Photos stay on this phone.`)}
+    <button class="primary" data-act="add-photo">Add ${state.pose.toLowerCase()} photo</button></div>`;
 }
+
+export const TEXT_SIZES = { small: ['Small', '87.5%'], default: ['Default', ''], large: ['Large', '106%'], xlarge: ['Extra large', '120%'] };
 
 export function settings(state) {
-  const row = e => { const c = config(state, e.id); return `<button data-act="ex-settings" data-id="${e.id}"><span>${c.name}</span><span>${c.sets} × ${c.lo}–${c.hi}</span></button>`; };
-  return `<h1>Settings</h1>
-    <h3>Backup</h3><div class="list"><button data-act="export"><span>Save a backup</span><span>Includes your photos</span></button>
-      <button data-act="ask-restore"><span>Restore a backup</span><span>Replaces what is here</span></button></div>
-    ${WORKOUTS.map(w => `<h3>${w.name}</h3><div class="list">${w.exercises.map(row).join('')}</div>`).join('')}
-    <h3>Swaps</h3><div class="list">${SWAPS.map(row).join('')}</div>`;
+  const lift = e => { const c = config(state, e.id); return row(`data-act="ex-settings" data-id="${e.id}"`, c.name, `<span class="num">${c.sets} × ${c.lo}–${c.hi}</span>`); };
+  return `<div class="rows">${row('data-act="text-size"', 'Text size', TEXT_SIZES[state.textSize][0])}
+      ${row('data-act="export"', 'Save a backup', 'Includes photos')}
+      ${row('data-act="ask-restore"', 'Restore a backup')}</div>
+    ${WORKOUTS.map(w => `${section(w.name, 'Sets × reps')}<div class="rows">${w.exercises.map(lift).join('')}</div>`).join('')}
+    ${section('Swaps', 'Sets × reps')}<div class="rows">${SWAPS.map(lift).join('')}</div>`;
 }
 
-const cancel = '<button class="plain" data-act="close">Cancel</button>';
+const DONE = '<button class="primary" data-act="close">Done</button>';
+const radios = (label, items) => `<div class="rows" role="radiogroup" aria-label="${label}">${items.map(([attrs, text, on]) => `<button class="row" role="radio" aria-checked="${on}" ${attrs}><span>${text}</span><span>${on ? TICK : ''}</span></button>`).join('')}</div>`;
 export const sheets = {
-  set: (i, j, s) => `<h2>${s.warmup ? 'Warm-up set' : 'Working set'}</h2><p class="muted">Warm-ups repeat each time. Working sets are the ones that go up.</p>
-    <div class="stack"><button class="choice" data-act="toggle-warmup" data-i="${i}" data-j="${j}">Make it a ${s.warmup ? 'working' : 'warm-up'} set</button>
-    <button class="choice" data-act="remove-set" data-i="${i}" data-j="${j}">Remove set</button>${cancel}</div>`,
+  set: (i, j, s) => `<h2>${s.warmup ? 'Warm-up set' : 'Working set'}</h2><p class="small muted">Warm-ups stay the same each time. Working sets are the ones that go up.</p>
+    ${radios('Kind of set', [[`data-act="set-kind" data-i="${i}" data-j="${j}" data-warmup=""`, 'Working set', !s.warmup], [`data-act="set-kind" data-i="${i}" data-j="${j}" data-warmup="1"`, 'Warm-up set', s.warmup]])}
+    <button class="quiet" data-act="remove-set" data-i="${i}" data-j="${j}">Remove set</button>${DONE}`,
   exercise: (state, i) => {
     const entry = state.draft.entries[i];
     const options = [entry.baseId, ...(config(state, entry.baseId).swaps || [])];
-    return `<h2>${config(state, entry.exerciseId).name}</h2>${options.length > 1 ? `<p class="muted">Machine taken? Pick what you are doing instead.</p>` : ''}
-      <div class="stack">${options.length > 1 ? options.map(id => `<button class="choice ${id === entry.exerciseId ? 'on' : ''}" data-act="swap" data-i="${i}" data-id="${id}">${config(state, id).name}</button>`).join('') : ''}
-      <button class="secondary" data-act="ex-settings" data-id="${entry.exerciseId}">Reps, rest and weight jumps</button>${cancel}</div>`;
+    return `<h2>${options.length > 1 ? 'Swap exercise' : config(state, entry.exerciseId).name}</h2>${options.length > 1 ? `<p class="small muted">Machine taken? Pick what you are doing instead.</p>
+      ${radios('Exercise', options.map(id => [`data-act="swap" data-i="${i}" data-id="${id}"`, config(state, id).name, id === entry.exerciseId]))}` : ''}
+      <div class="rows" ${options.length > 1 ? 'style="margin:0;border-top:1px solid var(--line)"' : ''}><button class="row" data-act="ex-settings" data-id="${entry.exerciseId}"><span>Reps, rest and weight jumps</span><span>${CHEVRON}</span></button></div>${DONE}`;
   },
   settings: (state, id) => {
     const c = config(state, id);
-    const field = (k, label) => `<label>${label}<input type="number" inputmode="decimal" min="0" step="any" data-cfg="${id}" data-k="${k}" value="${c[k]}"></label>`;
-    return `<h2>${c.name}</h2><p class="muted">Changes apply the next time you start this lift.</p><div class="fields">
-      ${field('sets', 'Sets, including warm-up')}${field('lo', 'Lowest reps')}${field('hi', 'Highest reps')}${field('step', 'Weight jump, lb')}${field('rest', 'Rest, seconds')}</div>
-      <div class="stack"><button class="primary" data-act="close">Done</button></div>`;
+    const field = (k, label) => `<label class="row"><span>${label}</span><input type="number" inputmode="decimal" min="0" step="any" data-cfg="${id}" data-k="${k}" value="${c[k]}"></label>`;
+    return `<h2>${c.name}</h2><p class="small muted">Changes apply the next time you start this lift.</p><div class="rows">
+      ${field('sets', 'Sets, including warm-up')}${field('lo', 'Lowest reps')}${field('hi', 'Highest reps')}${field('step', 'Weight jump, lb')}${field('rest', 'Rest, seconds')}</div>${DONE}`;
   },
-  confirm: (title, text, label, act, data = '') => `<h2>${title}</h2><p class="muted">${text}</p>
-    <div class="stack"><button class="primary" data-act="${act}" ${data}>${label}</button>${cancel}</div>`,
-  photo: pose => `<h2>Add ${pose.toLowerCase()} photo</h2><div class="fields"><label>Hips, inches (optional)<input id="hips" type="number" inputmode="decimal" step="0.25" min="0"></label></div>
-    <div class="stack"><label class="primary file">Choose photo<input id="file" type="file" accept="image/*"></label>${cancel}</div>`,
-  restore: () => `<h2>Restore a backup</h2><p class="muted">This replaces every workout and photo on this phone with what is in the file.</p>
-    <div class="stack"><label class="primary file">Choose backup file<input id="restore" type="file" accept="application/json,.json"></label>${cancel}</div>`,
+  textSize: current => `<h2>Text size</h2>${radios('Text size', Object.entries(TEXT_SIZES).map(([id, [label]]) => [`data-act="set-text-size" data-id="${id}"`, label, id === current]))}${DONE}`,
+  finish: n => `<h2>Finish now?</h2><p class="small muted">${n === 1 ? '1 set is not ticked and will' : `${n} sets are not ticked and will`} not be saved.</p>
+    <button class="primary" data-act="save">Finish workout</button><button class="quiet center" data-act="close">Keep going</button>`,
+  photo: pose => `<h2>Add ${pose.toLowerCase()} photo</h2><div class="rows"><label class="row"><span>Hips, inches (optional)</span><input id="hips" type="number" inputmode="decimal" step="0.25" min="0"></label></div>
+    <label class="primary file press">Choose photo<input id="file" type="file" accept="image/*"></label>`,
+  restore: () => `<h2>Restore a backup</h2><p class="small muted">This replaces every workout and photo on this phone with what is in the file.</p>
+    <label class="primary file press">Choose backup file<input id="restore" type="file" accept="application/json,.json"></label>`,
 };

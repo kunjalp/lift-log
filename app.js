@@ -1,32 +1,48 @@
 import { planExercise } from './logic.js';
 import * as db from './db.js';
 import * as ui from './screens.js';
+import { openSheet, closeSheet } from './sheet.js';
 
 const $ = selector => document.querySelector(selector);
 const view = $('#view');
-const sheet = $('#sheet');
-const state = { tab: 'train', inWorkout: false, asking: null, sessions: [], photos: [], overrides: {}, draft: null, pose: 'Back', compare: [] };
+const state = { tab: 'train', inWorkout: false, asking: null, sessions: [], photos: [], overrides: {}, draft: null, pose: 'Back', compare: [], popped: null, textSize: 'default' };
+try { if (ui.TEXT_SIZES[localStorage.getItem('text-size')]) state.textSize = localStorage.getItem('text-size'); } catch { /* storage blocked: default size */ }
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const number = v => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
 const saveDraft = () => db.setKV('draft', state.draft);
 
 let toastTimer;
-function toast(message) {
-  $('#toast').textContent = message;
-  $('#toast').classList.add('show');
+let undo = null;
+function toast(message, { error = false, onUndo = null } = {}) {
+  const el = $('#toast');
+  undo = onUndo;
+  el.textContent = message;
+  if (onUndo) el.insertAdjacentHTML('beforeend', '<button data-act="undo">Undo</button>');
+  el.classList.toggle('error', error);
+  el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 2000);
+  toastTimer = setTimeout(hideToast, 4000);
 }
-function openSheet(html) { sheet.innerHTML = html; if (!sheet.open) sheet.showModal(); }
-function closeSheet() { if (sheet.open) sheet.close(); }
+function hideToast() { undo = null; $('#toast').classList.remove('show'); }
+const fail = message => { toast(message, { error: true }); };
 
 function render() {
   const lifting = state.tab === 'train' && state.inWorkout && state.draft;
   document.body.classList.toggle('workout', Boolean(lifting));
+  $('#header').innerHTML = ui.header(state, lifting);
   view.innerHTML = lifting ? ui.workout(state) : { train: ui.home, history: ui.history, photos: ui.photos, settings: ui.settings }[state.tab](state);
   $('#dock').innerHTML = lifting ? ui.dock(state) : '';
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
+  document.querySelectorAll('nav button').forEach((b, i) => {
+    const on = b.dataset.tab === state.tab;
+    b.classList.toggle('on', on);
+    b.toggleAttribute('aria-current', on);
+    if (on) b.parentElement.style.setProperty('--tab', i);
+  });
+  // Toasts sit just above whatever is docked at the bottom.
+  if (lifting) document.body.style.setProperty('--clear', `${$('#dock').offsetHeight + 12}px`);
+  else document.body.style.removeProperty('--clear');
+  state.popped = null;
   tick();
 }
 
@@ -38,8 +54,8 @@ function tick() {
   const rest = $('#rest');
   if (rest) {
     const ms = state.draft.restEnd - Date.now();
-    rest.textContent = ms > 0 ? `Rest ${ui.clock(ms)}` : 'Go again';
-    rest.classList.toggle('over', ms <= 0);
+    rest.textContent = ui.clock(ms);
+    $('#rest-label').textContent = ms > 0 ? 'rest' : 'Start your next set';
   }
 }
 setInterval(tick, 500);
@@ -115,7 +131,7 @@ const actions = {
   resume() { state.inWorkout = true; return true; },
   minimise() { state.inWorkout = false; state.asking = null; window.scrollTo(0, 0); return true; },
   async home() {
-    if (state.sessions.some(s => s.type === 'home' && s.date === ui.today())) return toast('Already marked today');
+    if (state.sessions.some(s => s.type === 'home' && s.date === ui.today())) return fail('Already marked today');
     const session = { id: uid(), type: 'home', date: ui.today(), savedAt: Date.now() };
     await db.put('sessions', session);
     state.sessions.push(session);
@@ -130,10 +146,11 @@ const actions = {
     if (s.done) { s.done = false; s.left = null; state.asking = null; return true; }
     if (number(s.weight) === null && j > 0) s.weight = entry.sets[j - 1].weight; // the greyed-in hint
     if (number(s.weight) === null || number(s.reps) === null) {
-      toast(number(s.weight) === null ? 'Enter the weight first' : 'Enter the reps first');
+      fail(number(s.weight) === null ? 'Enter the weight first' : 'Enter the reps first');
       return view.querySelector(`input[data-i="${i}"][data-j="${j}"][data-f="${number(s.weight) === null ? 'weight' : 'reps'}"]`)?.focus();
     }
     s.done = true;
+    state.popped = `${i}-${j}`;
     const { done, total } = ui.progress(state.draft);
     state.draft.restEnd = done < total ? Date.now() + ui.config(state, entry.exerciseId).rest * 1000 : null;
     state.asking = s.warmup ? null : { i: Number(i), j: Number(j) };
@@ -154,13 +171,19 @@ const actions = {
   },
   rest({ n }) { state.draft.restEnd = Number(n) ? Math.max(Date.now(), state.draft.restEnd) + Number(n) * 1000 : null; return true; },
   'set-menu': ({ i, j }) => openSheet(ui.sheets.set(i, j, state.draft.entries[i].sets[j])),
-  'toggle-warmup'({ i, j }) { const s = state.draft.entries[i].sets[j]; s.warmup = !s.warmup; closeSheet(); return true; },
+  'set-kind'({ i, j, warmup }) {
+    const s = state.draft.entries[i].sets[j];
+    s.warmup = Boolean(warmup);
+    openSheet(ui.sheets.set(i, j, s));
+    return true;
+  },
   'remove-set'({ i, j }) {
     const { sets } = state.draft.entries[i];
-    if (sets.length === 1) return toast('Keep at least one set');
-    sets.splice(j, 1);
+    if (sets.length === 1) return fail('Keep at least one set');
+    const [removed] = sets.splice(j, 1);
     state.asking = null;
     closeSheet();
+    toast('Set removed', { onUndo: async () => { if (!state.draft) return; sets.splice(j, 0, removed); await saveDraft(); render(); } });
     return true;
   },
   'add-set'({ i }) { const { sets } = state.draft.entries[i]; sets.push({ ...sets.at(-1), warmup: false, done: false, left: null, last: null, kind: 'extra' }); return true; },
@@ -169,33 +192,49 @@ const actions = {
   swap({ i, id }) {
     const entry = state.draft.entries[i];
     if (id === entry.exerciseId) return closeSheet();
-    if (entry.sets.some(s => s.done)) return toast('Untick the finished sets first');
+    if (entry.sets.some(s => s.done)) return fail('Untick the finished sets first');
     state.draft.entries[i] = buildEntry(entry.baseId, id);
     closeSheet();
     return true;
   },
   finish() {
     const { done, total } = ui.progress(state.draft);
-    if (!done) return toast('Tick at least one set first');
+    if (!done) return fail('Tick at least one set first');
     if (done === total) return saveWorkout();
-    openSheet(ui.sheets.confirm('Finish now?', `${total - done} sets are not ticked and will not be saved.`, 'Finish workout', 'save'));
+    openSheet(ui.sheets.finish(total - done));
   },
   save: saveWorkout,
-  'ask-discard': () => openSheet(ui.sheets.confirm('Discard this workout?', 'The sets you ticked today will be lost.', 'Discard workout', 'discard')),
   discard: endWorkout,
-  'ask-delete': ({ store, id }) => openSheet(ui.sheets.confirm(store === 'photos' ? 'Delete this photo?' : 'Delete this workout?', 'This cannot be undone.', 'Delete', 'delete', `data-store="${store}" data-id="${id}"`)),
-  async delete({ store, id }) { await db.remove(store, id); state[store] = state[store].filter(x => x.id !== id); closeSheet(); render(); },
+  async undo() { const run = undo; hideToast(); await run?.(); },
+  async delete({ store, id }) { await db.remove(store, id); state[store] = state[store].filter(x => x.id !== id); state.compare = []; render(); },
   pose({ pose }) { state.pose = pose; state.compare = []; render(); },
   'add-photo': () => openSheet(ui.sheets.photo(state.pose)),
   export: exportBackup,
   'ask-restore': () => openSheet(ui.sheets.restore()),
+  'text-size': () => openSheet(ui.sheets.textSize(state.textSize)),
+  'set-text-size'({ id }) {
+    state.textSize = id;
+    document.documentElement.style.fontSize = ui.TEXT_SIZES[id][1];
+    try { localStorage.setItem('text-size', id); } catch { /* applies for this visit only */ }
+    openSheet(ui.sheets.textSize(id));
+    render();
+  },
 };
 
+// Destructive buttons ask for a second tap within 3 seconds.
+function needsSecondTap(button) {
+  if (!button.dataset.confirm || button.classList.contains('armed')) return false;
+  const label = button.textContent;
+  button.textContent = button.dataset.confirm;
+  button.classList.add('armed');
+  setTimeout(() => { button.textContent = label; button.classList.remove('armed'); }, 3000);
+  return true;
+}
+
 document.addEventListener('click', async e => {
-  if (e.target === sheet) return closeSheet();
   const button = e.target.closest('[data-act], [data-tab]');
-  if (!button) return;
-  if (button.dataset.tab) { state.tab = button.dataset.tab; render(); return window.scrollTo(0, 0); }
+  if (!button || needsSecondTap(button)) return;
+  if (button.dataset.tab) { hideToast(); state.tab = button.dataset.tab; render(); return window.scrollTo(0, 0); }
   if (await actions[button.dataset.act](button.dataset) === true) { await saveDraft(); render(); }
 });
 
@@ -217,7 +256,7 @@ document.addEventListener('change', async e => {
     const { cfg: id, k } = t.dataset;
     const next = { ...ui.config(state, id), [k]: number(t.value) };
     const valid = Number.isInteger(next.sets) && next.sets >= 1 && next.sets <= 12 && next.lo >= 1 && next.hi >= next.lo && next.step > 0 && next.rest > 0;
-    if (!valid) { t.value = ui.config(state, id)[k]; return toast('That value will not work'); }
+    if (!valid) { t.value = ui.config(state, id)[k]; return fail('That value will not work'); }
     state.overrides[id] = { ...state.overrides[id], [k]: next[k] };
     await db.setKV('overrides', state.overrides);
     render();
@@ -233,7 +272,7 @@ document.addEventListener('change', async e => {
       closeSheet();
       render();
       toast('Photo added');
-    } catch { toast('That photo could not be opened'); }
+    } catch { fail('That photo could not be opened'); }
   } else if (t.id === 'restore' && t.files[0]) {
     try {
       const data = JSON.parse(await t.files[0].text());
@@ -242,7 +281,7 @@ document.addEventListener('change', async e => {
       await load();
       closeSheet();
       toast('Backup restored');
-    } catch { toast('That is not a Lift Log backup'); }
+    } catch { fail('That is not a Lift Log backup'); }
   }
 });
 

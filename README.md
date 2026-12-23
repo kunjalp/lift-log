@@ -19,3 +19,18 @@ On iPhone: open the site in Safari, Share, Add to Home Screen. Do this **before*
 
 ## Layout
 `logic.js` holds the rules, `screens.js` the markup, `app.js` the actions, `db.js` the storage.
+
+`sheet.js` is the bottom sheet.
+
+## UI rules
+Taken from Sammy's Palate (`ucsc_dining_tracker`, see its CLAUDE.md), with different colors.
+- Always dark. Colors come from the tokens at the top of `styles.css`, never hex in a rule.
+- Plain rows on the page, split by hairlines. No cards, no boxes inside boxes.
+- Olive marks the main action, the selected state and finished sets. Clay means a weight goes up today.
+- Radii: controls 0.5rem, sheet buttons 0.75rem, sheets and toasts 1rem. Fully round only for the tab bar, dots and the sheet handle.
+- Plus Jakarta Sans everywhere. The serif is only for the rest timer.
+- Sizes in rem so the Text size setting scales them. Inputs never go under 16px. Tap targets are at least 44px.
+- Deletes use "Tap again to delete" or an undo toast. Empty screens are one muted line.
+- Respect Reduce Motion, Reduce Transparency and Increase Contrast.
+
+Fonts are under the SIL Open Font License (see `fonts/`).

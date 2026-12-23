@@ -1,2 +1,2 @@
-{ "name": "Lift Log", "short_name": "Lift Log", "start_url": "./", "display": "standalone", "background_color": "#ffffff", "theme_color": "#b3235a",
+{ "name": "Lift Log", "short_name": "Lift Log", "start_url": "./", "display": "standalone", "background_color": "#14160e", "theme_color": "#0b0c07",
   "icons": [{ "src": "icons/icon-180.png", "sizes": "180x180", "type": "image/png" }, { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }] }
