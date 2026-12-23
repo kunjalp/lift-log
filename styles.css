@@ -181,6 +181,9 @@ nav button.on { color:var(--olive); }
 .name { display:block; width:100%; min-height:3.1rem; margin-top:.35rem; padding:0 .9rem; border:0; border-radius:.5rem; background:var(--surface-2); font-size:max(16px, 1.1rem); font-weight:600; appearance:none; }
 .content .name { background:var(--field); margin-top:.6rem; }
 .name::placeholder { color:var(--fg-muted); font-weight:500; opacity:1; }
+/* Stays in reach when the list is long */
+.finish-edit { position:sticky; bottom:calc(env(safe-area-inset-bottom) + 1rem); z-index:2; }
+.quiet.more { color:var(--fg); }
 .row.edit { gap:0; padding:.25rem 0; }
 .row.edit > :first-child { flex:1; min-height:44px; text-align:left; }
 .row.edit > .tap { display:grid; place-items:center; width:44px; height:44px; color:var(--fg-muted); flex:none; }
